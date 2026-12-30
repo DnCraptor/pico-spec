@@ -101,6 +101,9 @@ void draw_window(const char title[TEXTMODE_COLS + 1], uint32_t x, uint32_t y, ui
 void clrScr(uint8_t color);
 
 struct video_mode_t graphics_get_video_mode(int mode);
+// The table entry itself (RAM). For the line ISRs: the by-value call above is an 88-byte
+// memcpy from flash on every scanline, and flash stalls behind PSRAM / SD-code traffic.
+const struct video_mode_t* graphics_video_mode_ptr(int mode);
 void graphics_set_pio_clk_div(float div);
 
 #ifdef __cplusplus

@@ -165,21 +165,10 @@ static volatile bool hdmi_audio_enabled = false;
 #define HDMI_AUDIO_FS    48000
 #define HDMI_AUDIO_FS_IN 31250
 
-// Audio InfoFrame SF field (CEA-861 / IEC 60958 sample-frequency code), derived
-// from HDMI_AUDIO_FS so the declared rate can never drift from the actual one.
-#define HDMI_AUDIO_SF_CODE ( \
-    (HDMI_AUDIO_FS) == 32000  ? 1 : \
-    (HDMI_AUDIO_FS) == 44100  ? 2 : \
-    (HDMI_AUDIO_FS) == 48000  ? 3 : \
-    (HDMI_AUDIO_FS) == 88200  ? 4 : \
-    (HDMI_AUDIO_FS) == 96000  ? 5 : \
-    (HDMI_AUDIO_FS) == 176400 ? 6 : \
-    (HDMI_AUDIO_FS) == 192000 ? 7 : 0)
-
 // Encoded-packet blobs: 32 uint64 = 16 conv_color entry pairs = one island payload
 typedef uint64_t hdmi_di_blob_t[32];
 static hdmi_di_blob_t blob_null, blob_acr, blob_audio_if, blob_avi_if, blob_vendor_if;
-static hdmi_di_blob_t blob_null_vs;  // Null packet with VSYNC=0 baked (vsync lines)
+static hdmi_di_blob_t blob_null_vs;  // Null packet with VSYNC=0 baked (vsync lines without audio)
 
 // Raw (un-encoded) audio-sample packet: 4-byte header + 4x8-byte subpackets
 // (ECC already filled by the producer). 36 bytes vs 256 for the encoded blob —
@@ -229,7 +218,7 @@ static uint32_t hdmi_au_pos = 0;       // consumer-only (core1)
 static uint32_t hdmi_au_cap = (8u << 24);
 
 // Per-character ch0 TERC4 base (sync levels + D3 first-char flag), mode-baked.
-// _vs variant has VSYNC=0 (Null packets transmitted on vsync lines).
+// _vs variant has VSYNC=0 (packets transmitted on vsync lines).
 static uint8_t di_ch0_data[32];
 static uint8_t di_ch0_data_vs[32];
 // First logical line of the InfoFrame/ACR burst (v_active, or 0 if no vblank)
@@ -243,6 +232,7 @@ static uint64_t terc_lut_a1[16], terc_lut_a2[16], terc_lut_a3[16];
 // Forward declarations
 static void __attribute__((noinline)) hdmi_audio_hw_init(void);
 static void hdmi_di_load(uint set, uint logical_line);
+static void hdmi_odd_wrap(uint set, uint v_total, uint32_t isr_t0);
 
 // Diagnostic mode: cycle injection stages ~21 s each. 0 = no injection (pure
 // DVI), 1 = islands on vblank lines only, 2 = + video preamble/guard on active
@@ -417,7 +407,7 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
         last_irq_us = isr_t0;
         if (isr_gap > hdmi_irq_max_gap_us) hdmi_irq_max_gap_us = isr_gap;
     }
-    struct video_mode_t mode = graphics_get_video_mode(get_video_mode());
+    const struct video_mode_t* const modep = graphics_video_mode_ptr(get_video_mode());
     irq_inx++;
 
     dma_hw->ints0 = 1u << dma_chan_ctrl;
@@ -425,9 +415,9 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
     // Решаем источник для следующей строки (line+1) до её начала, чтобы
     // ctrl-канал был перезаряжен ровно один раз. Подмена адреса задним
     // числом, как в v1.2.13, давала срыв синхры на чувствительных приёмниках.
-    uint next_line = (line >= mode.v_total) ? 1 : (line + 1);
+    uint next_line = (line >= modep->v_total) ? 1 : (line + 1);
     bool next_is_scanline = hdmi_scanlines
-                         && (next_line <= mode.v_active)
+                         && (next_line <= modep->v_active)
                          && !(next_line & 1);
     if (next_is_scanline) {
         // scanline-строка играет из статичного буфера, ping-pong не трогаем
@@ -436,7 +426,7 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
         dma_channel_set_read_addr(dma_chan_ctrl, &DMA_BUF_ADDR[inx_buf_dma & 1], false);
     }
 
-    if (line >= mode.v_total ) {
+    if (line >= modep->v_total ) {
         line = 0;
     } else {
         ++line;
@@ -451,7 +441,7 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
     // Сигнализируем vsync в начале blanking-периода (после последней видимой строки),
     // чтобы эмулятор рендерил следующий кадр во время blanking,
     // пока HDMI не читает frameBuffer — предотвращает тиринг в верхней части экрана
-    if (line == mode.v_active) {
+    if (line == modep->v_active) {
         ESPectrum_vsync();
     }
 
@@ -461,11 +451,17 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
     // буфер (адрес уже перезаряжен на прошлом IRQ), чётная — рендерится из FB.
     // Граничная line == v_active (чётная) — это первая строка blanking;
     // её надо пропустить, иначе получаем лишнюю активную строку (482).
-    if (line < mode.v_active) {
+    if (line < modep->v_active) {
         if (hdmi_scanlines) {
             if (line & 1) return;            // нечётные = серая, ничего не пишем
         } else {
-            if (!(line & 1)) return;         // чётные пропускаются (доигрывают пред. буфер)
+            if (!(line & 1)) {               // чётные пропускаются (доигрывают пред. буфер)
+#if !PICO_RP2040
+                if (line == 0 && !(modep->v_total & 1) && hdmi_audio_enabled && isr_gap < 45)
+                    hdmi_odd_wrap(inx_buf_dma & 1, modep->v_total, isr_t0);
+#endif
+                return;
+            }
         }
     } else {
         if (!(line & 1)) return;             // в blanking пропускаем чётные (включая v_active)
@@ -474,11 +470,11 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
 
     uint8_t* activ_buf = (uint8_t *)dma_lines[inx_buf_dma & 1];
 
-    const int h_sync = mode.h_sync_bytes;
-    const int h_bp = mode.h_bp_bytes;
-    const int h_fp = mode.h_fp_bytes;
-    const int scr_w = mode.screen_width;
-    const int line_sz = mode.line_bytes;
+    const int h_sync = modep->h_sync_bytes;
+    const int h_bp = modep->h_bp_bytes;
+    const int h_fp = modep->h_fp_bytes;
+    const int scr_w = modep->screen_width;
+    const int line_sz = modep->line_bytes;
 
 #if !PICO_RP2040
     // HDMI-audio packet loads run BEFORE the render: the set for the next
@@ -490,7 +486,7 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
     // (Video.cpp) keeps the DI palette indices (184..199, 216..239) out of pair_lut.
     if (hdmi_audio_enabled) {
         const uint b = inx_buf_dma & 1;
-        au_pair_vs = (line >= mode.vsync_start) && (line < mode.vsync_end);
+        au_pair_vs = (line >= modep->vsync_start) && (line < modep->vsync_end);
         au_ok_now = true; au_ok_prev = true; au_video_guards = true;
         // Line-clock credit, bang-bang by queue depth vs target (see the
         // hdmi_au_spl24_hi declaration). This ISR covers exactly 2
@@ -508,8 +504,8 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
             const uint stage = (hdmi_dbg_frame_ct >> 10) & 3;
             if (stage == 0) { au_ok_now = false; au_ok_prev = false; au_video_guards = false; }
             else if (stage <= 2) {
-                au_ok_now  = (line >= (uint)mode.v_active);
-                au_ok_prev = ((line - 2) >= (uint)mode.v_active);
+                au_ok_now  = (line >= (uint)modep->v_active);
+                au_ok_prev = ((line - 2) >= (uint)modep->v_active);
                 au_video_guards = (stage == 2);
             }
         }
@@ -524,7 +520,7 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
         // torn packet has bad BCH and the sink mutes. Skip instead: the
         // previous packet repeats (valid, minor artifact, no mute).
         if (au_ok_prev && isr_gap < 45 &&
-            !(hdmi_scanlines && (line + 1) <= mode.v_active)) {
+            !(hdmi_scanlines && (line + 1) <= modep->v_active)) {
             while (time_us_32() - isr_t0 < 5) tight_loop_contents();
             hdmi_di_load(b ^ 1, line - 1);
         }
@@ -534,9 +530,9 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
     }
 #endif
 
-    if (line < mode.v_active ) {
+    if (line < modep->v_active ) {
         uint8_t* output_buffer = activ_buf + h_sync + h_bp;
-        int y = (line >> 1) + mode.v_offset;
+        int y = (line >> 1) + modep->v_offset;
         //область изображения
         uint8_t* input_buffer = getLineBuffer(y);
         if (!input_buffer) return;
@@ -607,7 +603,7 @@ ex:
     }
     else {
         int blanking_rest = line_sz - h_sync;
-        if ((line >= mode.vsync_start) && (line < mode.vsync_end)) {
+        if ((line >= modep->vsync_start) && (line < modep->vsync_end)) {
             //кадровый синхроимпульс
             nf_memset(activ_buf + h_sync, BASE_HDMI_CTRL_INX + 2, blanking_rest);
             nf_memset(activ_buf, BASE_HDMI_CTRL_INX + 3, h_sync);
@@ -622,7 +618,7 @@ ex:
 #if !PICO_RP2040
     if (hdmi_audio_enabled) {
         // Byte-level decoration (after the sync memsets above). Vsync lines
-        // carry VSYNC=0 variants (Null packets), matching the memset branch.
+        // carry the VSYNC=0 variants, matching the memset branch.
         if (au_ok_now) {
             // Self-contained island inside the hsync pulse:
             // [0..3] DI preamble, [4] leading guard, [5..20] packet, [21] trailing guard
@@ -634,7 +630,7 @@ ex:
             for (int i = 0; i < 16; i++) p[5 + i] = dbase + i;
             p[21] = au_pair_vs ? IDX_DI_GUARD_TRAIL_VS : IDX_DI_GUARD_TRAIL;
         }
-        if (au_video_guards && line < mode.v_active) {
+        if (au_video_guards && line < modep->v_active) {
             // HDMI mode requires a video preamble + guard band before active video
             uint8_t *bp_end = activ_buf + h_sync + h_bp;
             bp_end[-5] = IDX_VIDEO_PREAMBLE; bp_end[-4] = IDX_VIDEO_PREAMBLE;
@@ -1363,8 +1359,10 @@ static void hdmi_build_audio_if_blob(void) {
     uint8_t hdr[4] = { 0x84, 0x01, 0x0A, 0 };
     uint8_t sp[4][8];
     nf_memset(sp, 0, sizeof(sp));
-    sp[0][1] = 0x11;  // CT=1 (PCM), CC=1 (2 channels)
-    sp[0][2] = (HDMI_AUDIO_SF_CODE << 2) | 0x01;  // SF=HDMI_AUDIO_FS, SS=1 (16-bit). Matches ACR + actual output rate.
+    // CT/SF/SS = 0, "refer to stream header": what CEA-861 asks of HDMI LPCM. The rate is
+    // carried by the ACR and the IEC channel status.
+    sp[0][1] = 0x01;  // CT=0, CC=1 (2 channels)
+    sp[0][2] = 0x00;  // SF=0, SS=0
     sp[0][4] = 0x00;  // CA = FL/FR
     sp[0][5] = 0x00;  // LSV=0, DM_INH=0
     hdmi_if_checksum(hdr, sp);
@@ -1409,18 +1407,14 @@ static void hdmi_build_vendor_if_blob(void) {
 
 // ---------- audio sample packets (IEC 60958 framing) ----------
 
-// IEC 60958 consumer channel-status block, 192 frames = 24 bytes:
-// byte0 0x04 = consumer/PCM/copyright-not-asserted, byte3 = 0x02 (48 kHz),
-// byte4 = 0xD2 (16-bit word length, original fs 48 kHz)
-static inline uint8_t hdmi_cs_bit(int frame_index) {
-    uint8_t byte;
-    switch (frame_index >> 3) {
-        case 0:  byte = 0x04; break;
-        case 3:  byte = 0x02; break;
-        case 4:  byte = 0xD2; break;
-        default: byte = 0x00; break;
-    }
-    return (byte >> (frame_index & 7)) & 1;
+// IEC 60958 consumer channel status, one C bit per frame of a 192-frame block:
+// byte 0 = 0x04 (consumer LPCM, copy permitted), byte 3 = the sampling frequency code,
+// byte 4 = 0x02 (16-bit word). All zeros is not "unspecified": it asserts copyright and
+// says 44.1 kHz against the 48 of the ACR.
+#define HDMI_CS_RATE ((HDMI_AUDIO_FS) == 32000 ? 0x03 : (HDMI_AUDIO_FS) == 44100 ? 0x00 : \
+                      (HDMI_AUDIO_FS) == 48000 ? 0x02 : (HDMI_AUDIO_FS) == 96000 ? 0x0A : 0x01)
+static inline __attribute__((always_inline)) bool hdmi_cs_bit(int f) {
+    return f == 2 || f == 33 || (f >= 24 && f < 32 && ((HDMI_CS_RATE >> (f - 24)) & 1));
 }
 
 static int hdmi_iec_frame_ct = 0;  // PICO-BK convention: frame_index = (192 - ct) & 191
@@ -1439,8 +1433,6 @@ static void __not_in_flash_func(hdmi_encode_audio_blob)(hdmi_audio_pkt_t *out) {
     for (int s = 0; s < 4; s++) {
         int16_t l = hdmi_audio_ring_L[(rd + s) & HDMI_AUDIO_RING_MASK];
         int16_t r = hdmi_audio_ring_R[(rd + s) & HDMI_AUDIO_RING_MASK];
-        // No channel-status bits (C=0, V=0, U=0) — exactly what SpeccyP
-        // transmits; the sink takes the rate from ACR + Audio InfoFrame
         uint8_t *d = out->sp[s];
         d[0] = 0;                               // 24-bit sample, low byte 0
         d[1] = l & 0xFF;
@@ -1450,7 +1442,8 @@ static void __not_in_flash_func(hdmi_encode_audio_blob)(hdmi_audio_pkt_t *out) {
         d[5] = (r >> 8) & 0xFF;
         uint8_t pl = hdmi_parity8(d[1]) ^ hdmi_parity8(d[2]);
         uint8_t pr = hdmi_parity8(d[4]) ^ hdmi_parity8(d[5]);
-        d[6] = (pl << 3) | (pr << 7);
+        // V = U = 0; C on both channels, and the even parity P covers it: hence 0xCC.
+        d[6] = (uint8_t)(((pl << 3) | (pr << 7)) ^ (hdmi_cs_bit(ct ? 192 - ct : 0) ? 0xCC : 0));
         d[7] = hdmi_bch7(d);
         if (--ct < 0) ct = 191;
     }
@@ -1476,13 +1469,24 @@ static void __not_in_flash_func(hdmi_di_load)(uint set, uint logical_line) {
     // once per line pair — this loader only SPENDS it, because with scanlines
     // enabled it runs once (not twice) per pair.
 
-    // Vsync pairs transmit the VSYNC=0 Null packet (no queue pop). Pair-level
-    // check: the pair's render line is the odd one.
+    // Pair-level vsync check: the pair's render line is the odd one. Vsync pairs carry
+    // audio too, with VSYNC=0 in ch0 (an HDMI converter was silent in the 720-wide modes
+    // without it); ACR and the InfoFrames stay out of vsync.
     const uint pr = (logical_line & 1) ? logical_line : logical_line - 1;
     const uint vbl = (di_if_base != 0 && logical_line > di_if_base)
                          ? logical_line - di_if_base
                          : (di_if_base == 0 ? logical_line : 0);
-    if ((pr >= di_vs_start) && (pr < di_vs_end)) src = blob_null_vs;
+    const bool vsp = (pr >= di_vs_start) && (pr < di_vs_end);
+    if (vsp && hdmi_au_pos < (4u << 24)) src = blob_null_vs;
+    else if (vsp) {
+        const uint32_t qd = aq_wr - aq_rd;
+        if (qd != 0 && qd <= HDMI_AQ_LEN) {
+            hdmi_au_pos -= (4u << 24);
+            qpkt = &aq_blob[aq_rd & (HDMI_AQ_LEN - 1)];
+            from_q = true;
+        }
+        else src = blob_null_vs;
+    }
     else if (vbl == 1) src = blob_acr;                          // ACR — first of many per frame (see below)
     else if (vbl == 2) src = blob_avi_if;                       // AVI once per frame
     else if (vbl == 3) src = blob_vendor_if;                    // Vendor Specific (HDMI mode signal — keeps sink in HDMI, not DVI)
@@ -1509,7 +1513,7 @@ static void __not_in_flash_func(hdmi_di_load)(uint set, uint logical_line) {
     if (from_q) {
         // Encode the raw audio packet straight into conv_color (replaces the
         // 32-uint64 copy — see hdmi_audio_pkt_t). hdmi_pack_blob writes all 32.
-        hdmi_pack_blob(dst, qpkt->hdr, qpkt->sp);
+        hdmi_pack_blob_ch0(dst, qpkt->hdr, qpkt->sp, vsp ? di_ch0_data_vs : di_ch0_data);
         __dmb();
         aq_rd = aq_rd + 1;
     } else {
@@ -1517,14 +1521,30 @@ static void __not_in_flash_func(hdmi_di_load)(uint set, uint logical_line) {
     }
 }
 
+// Line 0 of a frame with an odd line count (lines 0..v_total, v_total even: 60 Hz, 48K,
+// Pentagon). The last line and line 0 are both even, so the buffer rendered on the last
+// odd line plays three times: without this its audio packet goes out twice every frame,
+// and the over-fed sink mutes in waves. Give it a fresh packet and the one line of credit
+// the per-pair accrual does not cover.
+static void __attribute__((noinline)) __not_in_flash_func(hdmi_odd_wrap)(uint set, uint v_total, uint32_t isr_t0) {
+    hdmi_au_pos += (aq_wr - aq_rd) > HDMI_AU_TARGET ? hdmi_au_spl24_hi : hdmi_au_spl24_lo;
+    if (hdmi_au_pos > hdmi_au_cap) hdmi_au_pos = hdmi_au_cap;
+    while (time_us_32() - isr_t0 < 5) tight_loop_contents();   // its island is on the wire
+    hdmi_di_load(set, v_total);
+}
+
 // ---------- init ----------
 
 // Pick ACR N/CTS for the real TMDS pixel clock (clk_sys / (pio_div * 10)).
-// CEA-861-F Table 7-1 recommended N for 48 kHz is 6144; at 25.2 MHz it gives
-// CTS=25200. Fall back to other N if the clock doesn't divide cleanly.
+// The recommended N for the configured Fs goes FIRST: strict sinks size their clock
+// recovery for it (48 kHz: 6144, CTS=25200 at 25.2 MHz). 4096 is the 32 kHz value, at the
+// very bottom of the window HDMI allows for 48 kHz, and it divides the same clocks.
+// Fall back to other N if the clock doesn't divide cleanly.
 static void hdmi_pick_acr(uint32_t pix_hz, uint32_t *n_out, uint32_t *cts_out) {
-    const uint64_t denom = 128ull * HDMI_AUDIO_FS;  // 4,096,000
-    static const uint16_t n_cand[] = { 4096, 6144, 6000, 6720, 5120, 12288 };
+    const uint64_t denom = 128ull * HDMI_AUDIO_FS;  // 6,144,000 at 48 kHz
+    static const uint16_t n_cand[] = {
+        (HDMI_AUDIO_FS) == 32000 ? 4096 : (HDMI_AUDIO_FS) == 44100 ? 6272 : 6144,
+        4096, 6144, 6272, 6000, 6720, 5120, 12288 };
     for (unsigned i = 0; i < sizeof(n_cand) / sizeof(n_cand[0]); i++) {
         uint64_t num = (uint64_t)pix_hz * n_cand[i];
         if (num % denom == 0) {
@@ -1616,7 +1636,7 @@ static void __attribute__((noinline)) hdmi_audio_hw_init(void) {
         hdmi_scanline_buf[bp_end - 1] = IDX_VIDEO_GUARD;
     }
 
-    // ACR for the real pixel clock; 31250 Hz is declared via N/CTS only
+    // ACR for the real pixel clock
     uint32_t pix_hz = (uint32_t)((float)clock_get_hz(clk_sys) / (mode.pio_clk_div * 10.0f));
     uint32_t acr_n, acr_cts;
     hdmi_pick_acr(pix_hz, &acr_n, &acr_cts);

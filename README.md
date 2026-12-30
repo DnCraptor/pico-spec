@@ -35,7 +35,7 @@ Best performance for case Pimoroni "Pico Plus 2" is used.
 - Hot video mode switching without reboot (VGA/HDMI).
 - VGA/HDMI scanlines effect with 5 selectable brightness levels (Off, Darkest, Dark, Light, Lightest).
 - HDMI dither effect for ULA+ (RP2350 only): optional Bayer-look palette dithering applied via ISR.
-- HDMI audio output (RP2350 only).
+- HDMI audio output (RP2350 only, HDMI display only). Off by default: select Audio → Audio Driver → HDMI. Not available in release 1.2.17 and older.
 - TV-composite video out.
 - PCM5122 I2S audio DAC support (Waveshare PiZero boards - https://www.waveshare.com/wiki/PCM5122-Audio-Board-A).
 - Multicolor attribute effects emulated (Bifrost*2, Nirvana and Nirvana+ engines).

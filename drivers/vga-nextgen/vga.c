@@ -161,9 +161,9 @@ void __time_critical_func() dma_handler_VGA() {
     static uint8_t* input_buffer = NULL;
     screen_line++;
 
-    struct video_mode_t mode = graphics_get_video_mode(get_video_mode());
-    int v_total = mode.vga_v_total ? mode.vga_v_total : mode.v_total;
-    int v_active = mode.vga_v_active ? mode.vga_v_active : mode.v_active;
+    const struct video_mode_t* const modep = graphics_video_mode_ptr(get_video_mode());
+    int v_total = modep->vga_v_total ? modep->vga_v_total : modep->v_total;
+    int v_active = modep->vga_v_active ? modep->vga_v_active : modep->v_active;
 
     if (screen_line == v_total) {
         screen_line = 0;

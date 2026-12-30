@@ -243,6 +243,11 @@ struct video_mode_t __not_in_flash_func(graphics_get_video_mode)(int mode)
     return video_mode[mode];
 }
 
+const struct video_mode_t* __not_in_flash_func(graphics_video_mode_ptr)(int mode)
+{
+    return &video_mode[mode];
+}
+
 void graphics_set_pio_clk_div(float div)
 {
     for (int i = 0; i < sizeof(video_mode)/sizeof(video_mode[0]); i++)

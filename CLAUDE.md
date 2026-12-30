@@ -669,6 +669,16 @@ the source commits.
   its owner is released right before the unlink/rename, not earlier.
 - **RP2040 leaves out**: DivMMC, the КР580ВИ53 sound of the Byte, everything already RP2350-only.
 
+## HDMI audio (`drivers/hdmi/hdmi.c`, RP2350)
+
+- Chosen by Audio > Audio Driver > HDMI only: Auto never picks it. No sound on VGA.
+- **Release 1.2.17 cannot play it**: the menu row was commented out there (issue 61).
+- Ported from pico-speccy 2026-12, hw-confirmed there, NOT here: ACR N = 6144 (was 4096, the
+  32 kHz value), audio packets on vsync lines, IEC 60958 channel status, `hdmi_odd_wrap` (a
+  frame with an odd line count sent one audio packet twice).
+- **The line ISRs read the mode through `graphics_video_mode_ptr()`**: the by-value getter is
+  a `memcpy` from flash on every scanline.
+
 ## Leningrad-1 / Leningrad-2 (`src/Leningrad.*`) — ported from pico-speccy, NOT hw-tested
 
 48K romsets `"48Klen1"` / `"48Klen2"` on the stock Sinclair ROM, second to last row of the Machine
