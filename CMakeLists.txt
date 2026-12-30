@@ -76,7 +76,7 @@ endif()
 # PICO_RP2040 macro directly in the source guards (no separate define needed).
 
 set(CPU_MHZ 378)
-set (PORT_VERSION "1.2.33")
+set (PORT_VERSION "1.2.34")
 string(LENGTH "${PORT_VERSION}" PORT_VERSION_LEN)
 
 # Target board (default: PICO_PC; override with -D flags, e.g. cmake -DMURM2=ON)
@@ -277,17 +277,14 @@ set_source_files_properties(src/ESPectrum.cpp PROPERTIES
     COMPILE_FLAGS "-O3 -funroll-loops")
 set_source_files_properties(src/pwm_audio.cpp PROPERTIES
     COMPILE_FLAGS "-O3")
+# GCC turns fill loops into memset() calls, which land in the flash: not for the line interrupts
+# (hdmi.c nf_memset, whose own tail loop became one).
+set_source_files_properties(drivers/hdmi/hdmi.c drivers/vga-nextgen/vga.c PROPERTIES
+    COMPILE_FLAGS "-fno-tree-loop-distribute-patterns")
 
 if (PICO_BOARD STREQUAL "pico")
     pico_define_boot_stage2(slower_boot2 ${PICO_DEFAULT_BOOT_STAGE2_FILE})
-    # Flash clock <= 66 MHz, the limit flash_timings() keeps on RP2350. A fixed 4 was made for
-    # 252 MHz (63 MHz); at 378 MHz it gave 94.5 MHz.
-    if (CPU_MHZ GREATER 264)
-        set(FLASH_CLKDIV 6)
-    else()
-        set(FLASH_CLKDIV 4)
-    endif()
-    target_compile_definitions(slower_boot2 PRIVATE PICO_FLASH_SPI_CLKDIV=${FLASH_CLKDIV})
+    target_compile_definitions(slower_boot2 PRIVATE PICO_FLASH_SPI_CLKDIV=4)
     pico_set_boot_stage2(${PROJECT_NAME} slower_boot2)
 endif()
 

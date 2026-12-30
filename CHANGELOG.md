@@ -2,10 +2,15 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.34 - 2026-12-30
+
+- VGA / HDMI: the second core no longer touches the flash once the picture runs. It polled from flash code all the time, and the HDMI line interrupt called `memset` there on every line. On a Murmulator 2 with an RP2040 the second core crashed on a wrong word from the flash cache (the fix is not confirmed on the board yet)
+- Flash speed back to what it was before 1.2.33: the board read it without errors at both speeds
+- `HANG_LOG` also records where the second core stopped
+
 ## 1.2.33 - 2026-12-30
 
-- RP2040 at 378 MHz: the flash is read at 63 MHz instead of 94.5 MHz, the limit the RP2350 builds already keep (suspected cause of the hang on Murmulator 2, not confirmed yet)
-- `HANG_LOG` also checks flash reads at both speeds
+- RP2040 at 378 MHz: the flash was read at 63 MHz instead of 94.5 MHz (did not help, taken back in 1.2.34)
 
 ## 1.2.32 - 2026-12-30
 

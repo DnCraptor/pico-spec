@@ -10,7 +10,6 @@
 #include <hardware/exception.h>
 #include <hardware/irq.h>
 #include <hardware/structs/psm.h>
-#include <hardware/structs/ssi.h>
 #include <hardware/structs/timer.h>
 #include <hardware/structs/watchdog.h>
 #include <hardware/sync.h>
@@ -50,46 +49,6 @@ static Rec __uninitialized_ram(rec);        // after the braces the attribute we
 static volatile uint32_t beats, turns;
 static volatile bool armed, fired;
 static bool ready;
-
-// Does the flash read back right while the picture is on? 8 KB past the cache, at the divider
-// in use and at 4, against a sum taken at the boot clock. Core1 waits in RAM meanwhile.
-static volatile uint8_t park;                   // 1 = asked, 2 = core1 is parked
-static uint32_t flash_ref;
-
-static void __attribute__((noinline)) __not_in_flash_func(core1_park)(void) {
-    park = 2;
-    while (park == 2) tight_loop_contents();
-}
-
-static uint32_t __attribute__((noinline)) __not_in_flash_func(flash_sum)(uint32_t div) {
-    const uint32_t ints = save_and_disable_interrupts();
-    const uint32_t old = ssi_hw->baudr;
-    for (int i = 100000; i && (ssi_hw->sr & SSI_SR_BUSY_BITS); --i) ;
-    if (div) { ssi_hw->ssienr = 0; ssi_hw->baudr = div; ssi_hw->ssienr = 1; }
-    uint32_t s = 0;
-    for (const volatile uint32_t *p = (const volatile uint32_t *)0x13010000u; p != (const volatile uint32_t *)0x13012000u; ++p)
-        s = ((s << 1) | (s >> 31)) ^ *p;
-    if (div) {
-        for (int i = 100000; i && (ssi_hw->sr & SSI_SR_BUSY_BITS); --i) ;
-        ssi_hw->ssienr = 0; ssi_hw->baudr = old; ssi_hw->ssienr = 1;
-    }
-    restore_interrupts(ints);
-    return s;
-}
-
-static void flash_test(char *b, size_t n) {
-    int bad[2] = { 0, 0 };
-    park = 1;
-    for (uint32_t t = time_us_32(); park != 2; )
-        if (time_us_32() - t > 100000u) { park = 0; snprintf(b, n, "flash: core1 did not stop\n"); return; }
-    const uint32_t div = ssi_hw->baudr;
-    for (int i = 0; i < 16; ++i) {
-        bad[0] += flash_sum(0) != flash_ref;
-        bad[1] += flash_sum(4) != flash_ref;
-    }
-    park = 0;
-    snprintf(b, n, "flash: bad reads of 16: %d at clk/%u, %d at clk/4\n", bad[0], (unsigned)div, bad[1]);
-}
 
 static void valid(void) {
     if (rec.magic == MAGIC && rec.head < sizeof(rec.ring) && rec.cause <= C_MASKED) return;
@@ -150,7 +109,6 @@ static void put(FIL *f, const char *s) { UINT bw; f_write(f, s, strlen(s), &bw);
 void hanglog_start(void) {
     valid();
     ready = true;
-    flash_ref = flash_sum(0);
     exception_set_exclusive_handler(HARDFAULT_EXCEPTION, entry);
 }
 
@@ -192,6 +150,9 @@ void hanglog_boot(void) {
     irq_set_priority(TIMER_IRQ_1, 0);
     hw_set_bits(&timer_hw->inte, 1u << 1);
     irq_set_enabled(TIMER_IRQ_1, true);
+    hardware_alarm_claim(0);                    // the same for core1, forced by core0
+    irq_set_exclusive_handler(TIMER_IRQ_0, entry);
+    hw_set_bits(&timer_hw->inte, 1u << 0);
     armed = true;
 }
 
@@ -202,6 +163,15 @@ void hanglog_beat(void) {
     if (n >= 60 || (int32_t)(now - next) < 0) return;
     next = now + 1000000u;
     ++n;
+    static uint32_t c1 = 0, still = 0;          // core1 has stopped: have it record where
+    still = turns == c1 ? still + 1 : 0;
+    c1 = turns;
+    if (armed && still == 3) hw_set_bits(&timer_hw->intf, 1u << 0);
+    if (armed && still == 4) {                  // it takes no interrupts: leave the record without an address
+        rec.cause = C_MASKED; rec.core = 1; rec.ms = now / 1000; rec.beats = beats; rec.turns = turns;
+        memset(rec.frame, 0, sizeof(rec.frame)); memset(rec.stack, 0, sizeof(rec.stack)); memset(rec.hi, 0, sizeof(rec.hi));
+        reset();
+    }
     if (FIL *f = fopenA()) {
         char b[160];
         snprintf(b, sizeof(b), "%u ms frm %u z80 %04x paused %d heap %u/%u core1 %u usbkbd %d tusb %u/%u\n",
@@ -209,23 +179,32 @@ void hanglog_beat(void) {
                  (unsigned)getFreeHeap(), (unsigned)getLargestAllocatable(), (unsigned)turns,
                  (int)usb_keyboard_mounted(), (unsigned)g_tusb_assert_count, (unsigned)rp2usb_stale_avail_fixups);
         put(f, b);
-        if (n == 1 || n == 5 || n == 20) { flash_test(b, sizeof(b)); put(f, b); }
         fclose2(f);
     }
 }
 
-void hanglog_core1(void) {
-    static uint32_t seen, since;
-    ++turns;
-    if (park == 1) core1_park();
-    if (!armed) return;
-    const uint32_t now = time_us_32();
-    if (beats != seen || !since) { seen = beats; since = now ? now : 1; return; }
-    if (now - since < FREEZE_US) return;
-    if (!fired) { fired = true; hw_set_bits(&timer_hw->intf, 1u << 1); since = now - FREEZE_US + 500000u; return; }
+static void __attribute__((noinline)) core0_masked(uint32_t now) {
     rec.cause = C_MASKED;                       // core0 did not take the interrupt either
     rec.core = 0; rec.ms = now / 1000; rec.beats = beats; rec.turns = turns;
     memset(rec.frame, 0, sizeof(rec.frame)); memset(rec.stack, 0, sizeof(rec.stack)); memset(rec.hi, 0, sizeof(rec.hi));
     reset();
+}
+
+// In RAM like the rest of core1's loop
+void __not_in_flash_func(hanglog_core1)(void) {
+    static uint32_t seen, since;
+    static bool irq_on;
+    ++turns;
+    if (!armed) return;
+    if (!irq_on) {                              // each core has its own NVIC
+        irq_on = true;
+        *(io_rw_32 *)(PPB_BASE + M0PLUS_NVIC_IPR0_OFFSET) &= ~(0xffu << (8 * TIMER_IRQ_0));
+        *(io_rw_32 *)(PPB_BASE + M0PLUS_NVIC_ISER_OFFSET) = 1u << TIMER_IRQ_0;
+    }
+    const uint32_t now = timer_hw->timerawl;
+    if (beats != seen || !since) { seen = beats; since = now ? now : 1; return; }
+    if (now - since < FREEZE_US) return;
+    if (!fired) { fired = true; hw_set_bits(&timer_hw->intf, 1u << 1); since = now - FREEZE_US + 500000u; return; }
+    core0_masked(now);
 }
 #endif

@@ -1,7 +1,7 @@
 #pragma once
 // Hang recorder for boards without a debug probe (CMake -DHANG_LOG=ON, RP2040 only).
 // Everything goes to /hang.txt in the root of the SD card: the state once a second, and
-// after a freeze or a HardFault the place core0 stood at (see HangLog.cpp).
+// after a freeze or a HardFault the place the stopped core stood at (see HangLog.cpp).
 #ifndef HANG_LOG
 #define HANG_LOG 0
 #endif

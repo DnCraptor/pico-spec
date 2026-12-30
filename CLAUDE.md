@@ -734,7 +734,13 @@ Navigator were not taken.
 For a board without a debug probe. `/hang.txt` in the SD root gets a line per second for the first
 60 s and, after core0 polls no input for 6 s or takes a HardFault (a panic ends in one), PC, LR and
 32 stack words; the board resets by itself to write them. Resolve with addr2line on THAT build's ELF.
-"interrupts off" = core0 sat with PRIMASK set, no address then. Checked in picoem only.
+"interrupts off" = the core sat with PRIMASK set, no address then. Core1 that stops turning for 3 s
+is recorded too.
+**What it found on a Murmulator 2 (RP2040, 378 MHz)**: core1 crashed on a literal that arrived as the
+word of another address in the same XIP cache set, one that core0's timer handler was reading. The
+flash itself read without errors at clk/4 and clk/6, and core0 alone ran on. Hence core1 keeps out of
+the flash with VGA / HDMI; `hdmi.c` / `vga.c` are built with `-fno-tree-loop-distribute-patterns`, or
+GCC puts `memset` into the line interrupt. Not hw-confirmed yet; TFT and TV still use flash on core1.
 
 ## Tools
 

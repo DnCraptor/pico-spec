@@ -68,9 +68,7 @@ uint8_t CURSOR_X, CURSOR_Y = 0;
 uint8_t rx[4] = { 0 };
 
 struct semaphore vga_start_semaphore;
-#if SOFTTV
 struct semaphore graphics_init_done_semaphore;
-#endif
 #include "Video.h"
 
 struct input_bits_t {
@@ -917,9 +915,6 @@ void __scratch_x("render") render_core() {
     { extern size_t getFreeHeap(void); Debug::log("render: graphics_init begin, freeHeap=%u", (unsigned)getFreeHeap()); }
     graphics_init();
     { extern size_t getFreeHeap(void); Debug::log("render: graphics_init done, freeHeap=%u", (unsigned)getFreeHeap()); }
-#if SOFTTV
-    sem_release(&graphics_init_done_semaphore);
-#endif
 #ifdef VGA_HDMI
     // graphics_init() hardcodes line_VS_begin/end for 640x480 (490/491).
     // For 720x modes video_mode is already set by VIDEO::Reset() on core0,
@@ -930,7 +925,12 @@ void __scratch_x("render") render_core() {
     graphics_set_buffer(NULL, get_framebuffer_width(), get_framebuffer_height());
     graphics_set_bgcolor(0x000000);
     graphics_set_flashmode(true, false);
+    sem_release(&graphics_init_done_semaphore);
     sem_acquire_blocking(&vga_start_semaphore);
+    // From here on core1 stays out of the flash with VGA / HDMI: the calls below and the
+    // line interrupts run from RAM (the TFT and TV drivers still use some flash code). On an RP2040 at 378 MHz two cores in the XIP cache can get
+    // each other's words (seen on a Murmulator 2: a literal arrived as the word 0x34000 above,
+    // same cache set, from the timer handler core0 was in).
     while (true) {
 #if HANG_LOG
         hanglog_core1();
@@ -941,7 +941,6 @@ void __scratch_x("render") render_core() {
 #ifdef TFT
         refresh_lcd();
 #endif
-        pcm_call();
 #if defined(USE_GS) && !defined(SOFTTV)
         // Wall-clock-locked: runs GS-Z80 at exactly 12 MHz off core0.
         // Under SOFTTV, GS::pump() runs in pcm_call_inner (core0) instead,
@@ -1788,18 +1787,15 @@ int main() {
     }
 
     sem_init(&vga_start_semaphore, 0, 1);
-#if SOFTTV
     sem_init(&graphics_init_done_semaphore, 0, 1);
-#endif
     { extern size_t getFreeHeap(void); Debug::log("main: launching core1, freeHeap=%u", (unsigned)getFreeHeap()); }
     Debug::log2SD("main: launching core1");
 #if HANG_LOG
     hanglog_boot();
 #endif
     multicore_launch_core1(render_core);
-#if SOFTTV
-    Debug::log2SD("main: waiting for graphics_init_done");
     sem_acquire_blocking(&graphics_init_done_semaphore);
+#if SOFTTV
     Debug::log2SD("main: graphics_init done, calling applyPalette");
     VIDEO::applyPalette();
     Debug::log2SD("main: applyPalette done");

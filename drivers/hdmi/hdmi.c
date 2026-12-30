@@ -563,8 +563,9 @@ static void __scratch_x("hdmi_driver") dma_handler_HDMI() {
         }
 
         // рисуем пространство слева от буфера
-        for (int i = graphics_buffer_shift_x; i-- > 0;) {
-            *output_buffer++ = 255;
+        if (graphics_buffer_shift_x > 0) {
+            nf_memset(output_buffer, 255, graphics_buffer_shift_x);
+            output_buffer += graphics_buffer_shift_x;
         }
 
         // рисуем сам видеобуфер+пространство справа
@@ -956,13 +957,16 @@ void hdmi_reinit() {
     }
 }
 
-void hdmi_poll_reinit() {
-    if (hdmi_reinit_pending) {
-        hdmi_reinit_pending = false;
-        hdmi_init();
-        __dmb();
-        hdmi_reinit_done = true;
-    }
+static void __attribute__((noinline)) hdmi_do_reinit(void) {
+    hdmi_reinit_pending = false;
+    hdmi_init();
+    __dmb();
+    hdmi_reinit_done = true;
+}
+
+// Polled by core1 all the time: from RAM, only the rare reinit itself is in flash
+void __not_in_flash_func(hdmi_poll_reinit)() {
+    if (hdmi_reinit_pending) hdmi_do_reinit();
 }
 
 void graphics_set_palette(uint8_t i, uint32_t color888) {
