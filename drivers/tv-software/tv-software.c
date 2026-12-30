@@ -181,7 +181,7 @@ void graphics_set_modeTV(tv_out_mode_t mode) {
     }
 
 
-    double color_freq;
+    double color_freq = 4.43361875 * 1e6;
     switch (tv_out_mode.c_freq) {
         case _3579545: color_freq = 3.579545 * 1e6;
             break;
@@ -217,7 +217,7 @@ void graphics_set_modeTV(tv_out_mode_t mode) {
         graphics_set_palette(i, (paletteRGB[2][i] << 16) | (paletteRGB[1][i] << 8) | (paletteRGB[0][i] << 0));
     };
 
-    sm_config_set_clkdiv((pio_sm_config*)PIO_VIDEO->sm, clock_get_hz(clk_sys) / (color_freq * 4));
+    pio_sm_set_clkdiv(PIO_VIDEO, SM_video, clock_get_hz(clk_sys) / (color_freq * 4)); // not SM 0: PSRAM may own it
 
 };
 
@@ -254,7 +254,7 @@ void graphics_set_palette(uint8_t i, uint32_t color888) {
     const int cycle_size = 4;
     int8_t Y8 = ((int)(Y * video_mode.LVL_Y_MAX)) + base8;
 
-    uint32_t cd0_32, cd1_32;
+    uint32_t cd0_32 = 0, cd1_32 = 0;
     int8_t* cd0 = (int8_t*)&cd0_32;
     int8_t* cd1 = (int8_t*)&cd1_32;
 

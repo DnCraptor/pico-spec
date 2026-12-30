@@ -61,10 +61,10 @@ if !errorlevel! equ 0 (
 )
 
 :: All available targets
-set "ALL_TARGETS=MURM_P1 MURM_P2 MURM2_P2 PICO_PC PICO_DV ZERO ZERO2"
-set "TFT_TARGETS=MURM_P1 MURM_P2 MURM2_P2"
-set "TFT_ST_TARGETS=MURM2_P1"
-set "SOFTTV_TARGETS=MURM_P1 MURM_P2 MURM2_P2"
+set "ALL_TARGETS=MURM_P1 MURM_P2 MURM2_P1 MURM2_P2 PICO_PC_P1 PICO_PC PICO_DV_P1 PICO_DV ZERO ZERO2 ZERO2_PCM5122"
+set "TFT_TARGETS=MURM_P1 MURM_P2 MURM2_P1 MURM2_P2"
+set "TFT_ST_TARGETS=MURM_P1 MURM_P2 MURM2_P1 MURM2_P2"
+set "SOFTTV_TARGETS=MURM_P1 MURM_P2 MURM2_P1 MURM2_P2"
 
 if "%POSARGS%"=="" (
     set "TARGETS=%ALL_TARGETS%"
@@ -233,7 +233,7 @@ goto :eof
 echo Usage: %~nx0 [--clean] [-j JOBS_PER_BUILD] [-p MAX_PARALLEL] [TARGETS...]
 echo.
 echo Env vars: BUILD_TYPE, MAX_PARALLEL, JOBS_PER_BUILD, CMAKE_GENERATOR
-echo Targets:  MURM_P1 MURM_P2 MURM2_P1 MURM2_P2 PICO_PC PICO_DV ZERO ZERO2 (default: all)
+echo Targets:  MURM_P1 MURM_P2 MURM2_P1 MURM2_P2 PICO_PC_P1 PICO_PC PICO_DV_P1 PICO_DV ZERO ZERO2 ZERO2_PCM5122 (default: all)
 exit /b 0
 
 :::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -268,7 +268,7 @@ if exist "%W_BUILD_DIR%\CMakeCache.txt" (
             set "W_NEED_CLEAN=1"
         )
     )
-    if "%W_TARGET%"=="MURM_P1" ( set "W_EXPECTED=rp2040" ) else if "%W_TARGET%"=="MURM2_P1" ( set "W_EXPECTED=rp2040" ) else if "%W_TARGET%"=="ZERO" ( set "W_EXPECTED=rp2040" ) else ( set "W_EXPECTED=rp2350-arm-s" )
+    if "%W_TARGET%"=="MURM_P1" ( set "W_EXPECTED=rp2040" ) else if "%W_TARGET%"=="MURM2_P1" ( set "W_EXPECTED=rp2040" ) else if "%W_TARGET%"=="PICO_PC_P1" ( set "W_EXPECTED=rp2040" ) else if "%W_TARGET%"=="PICO_DV_P1" ( set "W_EXPECTED=rp2040" ) else if "%W_TARGET%"=="ZERO" ( set "W_EXPECTED=rp2040" ) else ( set "W_EXPECTED=rp2350-arm-s" )
     for /f "tokens=2 delims==" %%G in ('findstr /b "PICO_PLATFORM:" "%W_BUILD_DIR%\CMakeCache.txt" 2^>nul') do (
         if not "%%G"=="!W_EXPECTED!" (
             echo   Platform changed (%%G -^> !W_EXPECTED!), cleaning cache...
@@ -291,6 +291,12 @@ if "%W_TARGET%"=="MURM_P1" (
     set "W_FLAGS=-DMURM2=ON"
 ) else if "%W_TARGET%"=="MURM2_P2" (
     set "W_FLAGS=-DMURM2=ON -DMURM2_P2=ON"
+) else if "%W_TARGET%"=="PICO_PC_P1" (
+    set "W_FLAGS=-DPICO_PC=ON -DPICO_PC_P1=ON"
+) else if "%W_TARGET%"=="PICO_DV_P1" (
+    set "W_FLAGS=-DPICO_DV=ON -DPICO_DV_P1=ON"
+) else if "%W_TARGET%"=="ZERO2_PCM5122" (
+    set "W_FLAGS=-DZERO2=ON -DPCM5122=ON"
 ) else (
     set "W_FLAGS=-D%W_TARGET%=ON"
 )

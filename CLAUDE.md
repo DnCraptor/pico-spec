@@ -337,7 +337,7 @@ On RP2350, UART TX available via two funcsel:
 Gated by `Config::zifi_enabled`. First two: port low byte `0xEF`, high address byte = register.
 - **ZIFI-API FIFO** (`#00EF`..`#C7EF`): hi ≤ 0xC7. `ZiFi::read/write`. DR data + ZIFR/ZOFR/IMR/CR. High-level FIFO interface.
 - **16550 UART window** (`#F8EF`..`#FFEF`): hi ≥ 0xF8. `ZiFi::uart16550Read/Write`. reg = hi&7: 0=RBR/THR(or DLL if DLAB), 1=IER/DLM, 2=IIR/FCR, 3=LCR, 4=MCR, 5=LSR, 6=MSR, 7=SCR. THR/RBR bridge to the SAME `zifi_in_buf`/`zifi_out_buf` as the API. LSR=`0x60 | (rx?1:0)`; baud fixed 115200 8N1 (divisor latches stored, ignored).
-- **ZX UNO window** (`#FC3B` addr latch / `#FD3B` data; full 16-bit decode, bit8 = data port): `ZiFi::unoUartRead/Write`. Karabas-Pro's native ESP8266 bridge (dev manual "Порты ZX UNO"). Internal regs: `#C6` UART data (read = accumulator `uno_last_rx`), `#C7` status (bit0 RX_RECV, bit1 TX_BUSY = out-FIFO full); `#C8/#C9` (UART2) absent → 0xFF. Same FIFOs as the `#xxEF` windows; machine-independent (not Profi-gated). NOT hw-confirmed yet.
+- **ZX UNO window** (`#FC3B` addr latch / `#FD3B` data; full 16-bit decode, bit8 = data port): `ZiFi::unoUartRead/Write`. Karabas-Pro's native ESP8266 bridge (dev manual "Порты ZX UNO"). Internal regs: `#C6` UART data (read = accumulator `uno_last_rx`), `#C7` status (bit7 byte received, bit6 TX busy = out-FIFO full; not bits 0/1 as the manual reads, issue 59); `#C8/#C9` (UART2) absent → 0xFF. Same FIFOs as the `#xxEF` windows; machine-independent (not Profi-gated). Status bits hw-confirmed by the reporter of issue 59.
 - Most real ZiFi software (e.g. `debug/NET/MRF.TRD` terminal, drivers ZW-64/ZW-64-SC/GZ-80) uses the **16550 window**, not the API. Verified by disasm: `LD B,#Fx; LD C,#EF; OUT (C),A` + `IN A,(#FDEF)` LSR poll. App sends its own AT commands over the bridge.
 - Wired in `Ports::input`/`Ports::output` after the API check.
 
@@ -672,6 +672,8 @@ the source commits.
 ## HDMI audio (`drivers/hdmi/hdmi.c`, RP2350)
 
 - Chosen by Audio > Audio Driver > HDMI only: Auto never picks it. No sound on VGA.
+- With the picture on VGA the HDMI choice falls back to autodetection. `is_hdmi_audio` (pwm_audio.h)
+  is the live state; `Config::audio_driver == 4` is only the choice.
 - **Release 1.2.17 cannot play it**: the menu row was commented out there (issue 61).
 - Ported from pico-speccy 2026-12, hw-confirmed there, NOT here: ACR N = 6144 (was 4096, the
   32 kHz value), audio packets on vsync lines, IEC 60958 channel status, `hdmi_odd_wrap` (a

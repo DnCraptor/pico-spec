@@ -288,7 +288,11 @@ static bool hw_get_bit_LOAD() {
 };
 #endif
 
+bool is_hdmi_audio = false;
+
 void init_sound() {
+    // HDMI without an HDMI display, PCM5122 without its pins: fall back to autodetection.
+    const bool autodetect = Config::audio_driver == 0 || Config::audio_driver == 4 || Config::audio_driver == 5;
 #ifdef LOAD_WAV_PIO
     // Audio (tape) input pin — independent of the audio OUTPUT path, so init it
     // first. Must run for every output mode, including HDMI: the HDMI branch
@@ -311,8 +315,9 @@ void init_sound() {
     // followed by one. With the VGA output active, Data Islands can't be
     // emitted at all — don't waste the SRAM on a stale audio_driver=4 config.
     extern bool SELECT_VGA;
-    HdmiAudioSubsys::request(Config::audio_driver == 4 && !SELECT_VGA);
-    if (Config::audio_driver == 4) {
+    is_hdmi_audio = Config::audio_driver == 4 && !SELECT_VGA;
+    HdmiAudioSubsys::request(is_hdmi_audio);
+    if (is_hdmi_audio) {
         Debug::log("init_sound: HDMI audio mode");
         return;
     }
@@ -330,7 +335,7 @@ void init_sound() {
         i2s_volume(&i2s_config, 0);
         return;
     }
-    if (Config::audio_driver == 0 && !BoardPins::zifiOwnsPin(PCM5122_I2S_DATA)) {
+    if (autodetect && !BoardPins::zifiOwnsPin(PCM5122_I2S_DATA)) {
         // Auto mode: probe PCM5122 via I2C before standard testPins
         if (pcm5122_detect(PCM5122_I2C_SDA, PCM5122_I2C_SCL)) {
             Debug::log("init_sound: PCM5122 detected in auto mode");
@@ -384,7 +389,7 @@ void init_sound() {
                 is_i2s_enabled = link_i2s_code; // TODO: ensure
             }
         }
-        if (Config::audio_driver != 0) {
+        if (!autodetect) {
             is_i2s_enabled = (Config::audio_driver == 2);
         }
         Debug::log("init_sound: audio_driver=%d, link_i2s=%02X, i2s_en=%d", Config::audio_driver, link_i2s_code, (int)is_i2s_enabled);
@@ -488,7 +493,7 @@ static void __not_in_flash_func(pcm_call_inner)() {
     const int32_t sL = dc_block((int32_t)lastL + gs_offL, s_dc_L);
     const int32_t sR = dc_block((int32_t)lastR + gs_offR, s_dc_R);
 #if !PICO_RP2040  && defined(VGA_HDMI)
-    if (Config::audio_driver == 4) {
+    if (is_hdmi_audio) {
         hdmi_audio_write_sample((int16_t)sL, (int16_t)sR);
         return;
     }
@@ -532,7 +537,7 @@ void pcm_cleanup(void) {
     cancel_repeating_timer(&m_timer);
     m_timer.delay_us = 0;
 #if !PICO_RP2040
-    if (Config::audio_driver == 4) {
+    if (is_hdmi_audio) {
         return;  // HDMI audio — no hardware to clean up
     }
 #endif
@@ -557,7 +562,7 @@ void pcm_setup(int hz) {
     m_off = 0;
     s_dc_L = s_dc_R = 0;
 #if !PICO_RP2040
-    if (Config::audio_driver == 4) {
+    if (is_hdmi_audio) {
         // HDMI audio — timer only, no I2S/PWM hardware
         if (m_timer.delay_us) cancel_repeating_timer(&m_timer);
         add_repeating_timer_us(-1000000 / hz, timer_callback, NULL, &m_timer);

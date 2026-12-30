@@ -52,10 +52,10 @@ if (Get-Command ccache -ErrorAction SilentlyContinue) {
     $HaveCCache = $true
 }
 
-$AllTargets    = @("MURM_P1", "MURM_P2", "MURM2_P2", "PICO_PC", "PICO_DV", "ZERO", "ZERO2")
-$TftTargets    = @("MURM_P1", "MURM_P2", "MURM2_P2")
-$TftStTargets  = @("MURM2_P1")
-$SofttvTargets = @("MURM_P1", "MURM_P2", "MURM2_P2")
+$AllTargets    = @("MURM_P1", "MURM_P2", "MURM2_P1", "MURM2_P2", "PICO_PC_P1", "PICO_PC", "PICO_DV_P1", "PICO_DV", "ZERO", "ZERO2", "ZERO2_PCM5122")
+$TftTargets    = @("MURM_P1", "MURM_P2", "MURM2_P1", "MURM2_P2")
+$TftStTargets  = @("MURM_P1", "MURM_P2", "MURM2_P1", "MURM2_P2")
+$SofttvTargets = @("MURM_P1", "MURM_P2", "MURM2_P1", "MURM2_P2")
 
 if (-not $Targets -or $Targets.Count -eq 0) { $Targets = $AllTargets }
 
@@ -143,7 +143,7 @@ $Worker = {
             }
             $CachedPlatform = (Select-String -Path $CacheFile -Pattern "^PICO_PLATFORM:.*=(.*)" |
                 Select-Object -First 1).Matches.Groups[1].Value
-            $ExpectedPlatform = if ($Target -in @("MURM_P1","MURM2_P1","ZERO")) { "rp2040" } else { "rp2350-arm-s" }
+            $ExpectedPlatform = if ($Target -in @("MURM_P1","MURM2_P1","PICO_PC_P1","PICO_DV_P1","ZERO")) { "rp2040" } else { "rp2350-arm-s" }
             if ($CachedPlatform -and $CachedPlatform -ne $ExpectedPlatform) {
                 "  Platform changed ($CachedPlatform -> $ExpectedPlatform), cleaning cache..." | Out-File $LogFile -Append
                 $NeedClean = $true
@@ -162,6 +162,9 @@ $Worker = {
             "MURM_P2"  { $TargetFlags = @("-DMURM=ON", "-DMURM_P2=ON") }
             "MURM2_P1" { $TargetFlags = @("-DMURM2=ON") }
             "MURM2_P2" { $TargetFlags = @("-DMURM2=ON", "-DMURM2_P2=ON") }
+            "PICO_PC_P1" { $TargetFlags = @("-DPICO_PC=ON", "-DPICO_PC_P1=ON") }
+            "PICO_DV_P1" { $TargetFlags = @("-DPICO_DV=ON", "-DPICO_DV_P1=ON") }
+            "ZERO2_PCM5122" { $TargetFlags = @("-DZERO2=ON", "-DPCM5122=ON") }
             default     { $TargetFlags = @("-D${Target}=ON") }
         }
         if ($Display -eq "TFT_ILI9341") {

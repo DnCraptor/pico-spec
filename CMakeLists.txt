@@ -24,8 +24,11 @@ option(MURM "Murmulator 1.0" OFF)
 option(MURM2 "Murmulator 2.0" OFF)
 option(PICO_PC "RP2040-PICO-PC" OFF)
 option(PICO_DV "RP2350-PICO-DV" OFF)
+option(PICO_PC_P1 "With PICO_PC: RP2040 instead of RP2350" OFF)
+option(PICO_DV_P1 "With PICO_DV: RP2040 instead of RP2350" OFF)
 option(ZERO "RP2040-PiZero" OFF)
 option(ZERO2 "RP2350-PiZero" OFF)
+option(PCM5122 "With ZERO2: PCM5122 audio HAT (moves the PS/2 keyboard to GP14/15)" OFF)
 option(ZIFI_NET_CLIENT "Enable FTP/SFTP/SSH client over ZiFi (RP2350 only, uses mbedTLS)" ON)
 
 # Per-subsystem port-access tracing toggles (debugging). OFF by default — when
@@ -72,7 +75,7 @@ endif()
 # PICO_RP2040 macro directly in the source guards (no separate define needed).
 
 set(CPU_MHZ 378)
-set (PORT_VERSION "1.2.28")
+set (PORT_VERSION "1.2.31")
 string(LENGTH "${PORT_VERSION}" PORT_VERSION_LEN)
 
 # Target board (default: PICO_PC; override with -D flags, e.g. cmake -DMURM2=ON)
@@ -101,6 +104,9 @@ elseif(MURM AND NOT MURM_P2)
     set(PICO_BOARD pico CACHE STRING "Board type" FORCE)
     set(PICO_PLATFORM rp2040)
 elseif(MURM2 AND NOT MURM2_P2)
+    set(PICO_BOARD pico CACHE STRING "Board type" FORCE)
+    set(PICO_PLATFORM rp2040)
+elseif((PICO_PC AND PICO_PC_P1) OR (PICO_DV AND PICO_DV_P1))
     set(PICO_BOARD pico CACHE STRING "Board type" FORCE)
     set(PICO_PLATFORM rp2040)
 else()
@@ -805,21 +811,18 @@ ELSEIF(ZERO2)
         CPU_MHZ=${CPU_MHZ}
         ZERO2=1
 
-        # PS2 keyboard (moved from GPIO 2/3 for PCM5122 I2C)
-    #    KBD_CLOCK_PIN=14
-    #    KBD_DATA_PIN=15
-        KBD_CLOCK_PIN=2
-        KBD_DATA_PIN=3
+        # PS2 keyboard: GP2/3 are the I2C bus of the PCM5122 board
+        KBD_CLOCK_PIN=$<IF:$<BOOL:${PCM5122}>,14,2>
+        KBD_DATA_PIN=$<IF:$<BOOL:${PCM5122}>,15,3>
 
         LOAD_WAV_PIO=17
 
-        # PCM5122 Audio Board (I2S)
-   #     PCM5122_I2S_DATA=21
-   #     PCM5122_I2S_BCK=18
-   #     PCM5122_I2S_LCK=19
-        # PCM5122 Audio Board (I2C control)
-   #     PCM5122_I2C_SDA=2
-   #     PCM5122_I2C_SCL=3
+        # PCM5122 Audio Board: I2S, then I2C control
+        $<$<BOOL:${PCM5122}>:PCM5122_I2S_DATA=21>
+        $<$<BOOL:${PCM5122}>:PCM5122_I2S_BCK=18>
+        $<$<BOOL:${PCM5122}>:PCM5122_I2S_LCK=19>
+        $<$<BOOL:${PCM5122}>:PCM5122_I2C_SDA=2>
+        $<$<BOOL:${PCM5122}>:PCM5122_I2C_SCL=3>
 
         CLK_AY_PIN1=8 # not in use
         LATCH_595_PIN=10
@@ -989,6 +992,9 @@ ELSE()
     SET(BUILD_NAME "${BUILD_NAME}-VGA-HDMI")
 ENDIF()
 
+IF(ZERO2 AND PCM5122)
+    SET(BUILD_NAME "${BUILD_NAME}-PCM5122")
+ENDIF()
 SET(BUILD_NAME "${BUILD_NAME}-${PORT_VERSION}")
 
 # ALF is now a standard runtime machine on RP2350 (not a separate build), so no

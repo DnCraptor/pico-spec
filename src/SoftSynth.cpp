@@ -368,7 +368,7 @@ void __not_in_flash("softsynth") SoftSynth::gen_sound(uint8_t *buf_L, uint8_t *b
 
             // Waveform generation — signed -128..+127
             uint8_t phase_hi = (vc.phase >> 16) & 0xFF;
-            int32_t sample;
+            int32_t sample = 0;
 
             switch (vc.wave) {
                 case WAVE_SQUARE:

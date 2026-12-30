@@ -47,7 +47,7 @@ size_t fwrite(const void* v, size_t sz1, size_t sz2, FIL* f);
 
 void CaptureToBmp()
 {
-    char filename[] = "ESP00000.bmp";
+    char filename[20];
     unsigned char bmp_header2[BMP_HEADER2_SIZE] = {
         0xaa,0xaa,0xaa,0xaa,0xbb,
         0xbb,0xbb,0xbb,0x01,0x00,
@@ -102,7 +102,7 @@ void CaptureToBmp()
 
     if (Config::slog_on) printf("BMP number -> %.5d\n",bmpnumber);
 
-    sprintf((char *)filename,"ESP%.5d.bmp",bmpnumber);
+    snprintf(filename, sizeof(filename), "ESP%.5d.bmp", bmpnumber);
 
     // Full filename. Save only to SD.
     char fullfn[48];

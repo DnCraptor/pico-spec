@@ -1,6 +1,8 @@
 #pragma once
 
 void init_sound();
+// The sound goes out over HDMI: the driver is picked AND the display is HDMI. Set by init_sound().
+extern bool is_hdmi_audio;
 void pcm_setup(int hz);
 void pcm_cleanup(void);
 typedef volatile int16_t* (*pcm_end_callback_t)(volatile size_t* size);

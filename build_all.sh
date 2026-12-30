@@ -28,7 +28,7 @@ while [ $# -gt 0 ]; do
 Usage: $0 [--clean] [-j JOBS_PER_BUILD] [-p MAX_PARALLEL] [TARGETS...]
 
 Env vars: BUILD_TYPE, MAX_PARALLEL, JOBS_PER_BUILD, CMAKE_GENERATOR
-Targets:  MURM_P1 MURM_P2 MURM2_P1 MURM2_P2 PICO_PC PICO_DV ZERO ZERO2 (default: all)
+Targets:  MURM_P1 MURM_P2 MURM2_P1 MURM2_P2 PICO_PC_P1 PICO_PC PICO_DV_P1 PICO_DV ZERO ZERO2 ZERO2_PCM5122 (default: all)
 EOF
             exit 0 ;;
         *) POSITIONAL+=("$1"); shift ;;
@@ -61,7 +61,7 @@ if command -v ccache &>/dev/null; then
         -DCMAKE_ASM_COMPILER_LAUNCHER=ccache
     )
     export CCACHE_DIR="${CCACHE_DIR:-$HOME/.ccache}"
-    # Enlarge cache; arm-none-eabi objects are small but numerous across 13 builds.
+    # Enlarge cache; arm-none-eabi objects are small but numerous across the 23 builds.
     ccache --max-size=5G >/dev/null 2>&1 || true
     HAVE_CCACHE=1
 else
@@ -69,16 +69,16 @@ else
 fi
 
 # All available targets
-ALL_TARGETS="MURM_P1 MURM_P2 MURM2_P2 PICO_PC PICO_DV ZERO ZERO2"
+ALL_TARGETS="MURM_P1 MURM_P2 MURM2_P1 MURM2_P2 PICO_PC_P1 PICO_PC PICO_DV_P1 PICO_DV ZERO ZERO2 ZERO2_PCM5122"
 
 # Targets that support TFT+ILI9341 display variant
-TFT_TARGETS="MURM_P1 MURM_P2 MURM2_P2"
+TFT_TARGETS="MURM_P1 MURM_P2 MURM2_P1 MURM2_P2"
 
 # Targets that support TFT+ST7789 display variant
-TFT_ST_TARGETS="MURM2_P1"
+TFT_ST_TARGETS="MURM_P1 MURM_P2 MURM2_P1 MURM2_P2"
 
 # Targets that support SOFTTV display variant
-SOFTTV_TARGETS="MURM_P1 MURM_P2 MURM2_P2"
+SOFTTV_TARGETS="MURM_P1 MURM_P2 MURM2_P1 MURM2_P2"
 
 # Parse arguments: pass target names to build specific ones, or nothing for all
 if [ $# -gt 0 ]; then
@@ -175,7 +175,7 @@ build_one() {
             fi
             if [ -n "$cached_platform" ]; then
                 case "$target" in
-                    MURM_P1|MURM2_P1|ZERO) expected_platform="rp2040" ;;
+                    MURM_P1|MURM2_P1|PICO_PC_P1|PICO_DV_P1|ZERO) expected_platform="rp2040" ;;
                     *) expected_platform="rp2350-arm-s" ;;
                 esac
                 if [ "$cached_platform" != "$expected_platform" ]; then
@@ -196,6 +196,9 @@ build_one() {
             MURM_P2)  target_flags=(-DMURM=ON -DMURM_P2=ON) ;;
             MURM2_P1) target_flags=(-DMURM2=ON) ;;
             MURM2_P2) target_flags=(-DMURM2=ON -DMURM2_P2=ON) ;;
+            PICO_PC_P1) target_flags=(-DPICO_PC=ON -DPICO_PC_P1=ON) ;;
+            PICO_DV_P1) target_flags=(-DPICO_DV=ON -DPICO_DV_P1=ON) ;;
+            ZERO2_PCM5122) target_flags=(-DZERO2=ON -DPCM5122=ON) ;;
             *)        target_flags=(-D"${target}"=ON) ;;
         esac
         if [ "$display" = "TFT_ILI9341" ]; then

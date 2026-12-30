@@ -126,8 +126,13 @@ void __not_in_flash_func(psram_update_clkdiv)(void) {
 uint32_t init_psram() {
 #ifdef PSRAM
 #ifdef SOFTTV
-    // SOFTTV uses pio0 for composite video output, so PSRAM must use pio1
-    PIO psram_pio = pio1;
+    // Not pio1: keyboard (7) + the two SPI programs (18) + I2S (8) are 33 instructions, one
+    // too many, and pio_add_program() reports that only by a negative offset.
+#if PICO_RP2350
+    PIO psram_pio = pio2;
+#else
+    PIO psram_pio = pio0;   // next to the composite output: 1 instruction, 1 SM
+#endif
 #else
     PIO psram_pio = pio0;
 #endif

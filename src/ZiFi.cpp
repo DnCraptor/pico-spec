@@ -883,9 +883,9 @@ uint8_t __not_in_flash("zifi") ZiFi::unoUartRead(bool dataPort) {
             if (b >= 0) uno_last_rx = (uint8_t)b;
             return uno_last_rx;
         }
-        case 0xC7: { // UART status
-            uint8_t st = rxAvailable() ? 0x01 : 0x00;
-            if (fifo_full(zifi_out_head, zifi_out_tail)) st |= 0x02; // TX_BUSY
+        case 0xC7: { // UART status = {data_received, txbusy, 6'h00} (Karabas-Pro zxunouart.v)
+            uint8_t st = rxAvailable() ? 0x80 : 0x00;                // bit7 = byte received
+            if (fifo_full(zifi_out_head, zifi_out_tail)) st |= 0x40; // bit6 = transmitter busy
             return st;
         }
         default: return 0xFF; // UART2 / unimplemented registers

@@ -4608,7 +4608,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                     if (pos != string::npos) menu.erase(pos, menu.find('\n', pos) - pos + 1);
                                 }
 #endif
-#ifdef ZERO2
+#ifdef PCM5122_I2S_DATA
                                 menu += "PCM5122  \t[5]\n";
 #endif
                                 uint8_t prev = Config::audio_driver;
@@ -4617,7 +4617,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                 menu.replace(menu.find("[I",0),2,prev==2 ? "[*" : "[ ");
                                 menu.replace(menu.find("[Y",0),2,prev==3 ? "[*" : "[ ");
                                 { auto pos = menu.find("[H",0); if (pos != string::npos) menu.replace(pos,2,prev==4 ? "[*" : "[ "); }
-#ifdef ZERO2
+#ifdef PCM5122_I2S_DATA
                                 { auto pos = menu.find("[5",0); if (pos != string::npos) menu.replace(pos,2,prev==5 ? "[*" : "[ "); }
 #endif
                                 uint8_t opt2 = menuRun(menu);
@@ -4629,7 +4629,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
 #if !PICO_RP2040 && defined(VGA_HDMI)
                                         4,
 #endif
-#ifdef ZERO2
+#ifdef PCM5122_I2S_DATA
                                         5
 #endif
                                     };
@@ -7994,7 +7994,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                     if (ESPectrum::PS2Controller.keyboard()->virtualKeyAvailable()) {
                         if (ESPectrum::readKbd(&Nextkey)) {
                             if (!Nextkey.down) continue;
-                            if (is_enter(Nextkey.vk) || is_back(Nextkey.vk == fabgl::VK_ESCAPE)) break;
+                            if (is_enter(Nextkey.vk) || is_back(Nextkey.vk)) break;
                         }
                     }
                     sleep_ms(20);
@@ -10571,7 +10571,7 @@ static void buildHWInfoText() {
     }
 #endif
 
-    if (Config::audio_driver == 4)
+    if (is_hdmi_audio)
         pos += snprintf(hwtext + pos, sizeof(hwtext) - pos, " Audio mode     : HDMI\n");
     else if (Config::audio_driver == 3)
         pos += snprintf(hwtext + pos, sizeof(hwtext) - pos, " Audio mode     : AY-3-8910\n");
@@ -10886,7 +10886,7 @@ void OSD::BoardInfo() {
     }
 
     // Audio
-    if (Config::audio_driver == 4)
+    if (is_hdmi_audio)
         pos += snprintf(buf + pos, sizeof(buf) - pos, " Audio          : HDMI\n");
     else if (Config::audio_driver == 3)
         pos += snprintf(buf + pos, sizeof(buf) - pos, " Audio          : AY-3-8910\n");
@@ -11233,7 +11233,7 @@ void OSD::EmulatorInfo() {
 #endif
 
         // Audio driver
-        if (Config::audio_driver == 4)
+        if (is_hdmi_audio)
             pos += snprintf(buf + pos, sizeof(buf) - pos, " Audio driver   : HDMI\n");
         else if (Config::audio_driver == 3)
             pos += snprintf(buf + pos, sizeof(buf) - pos, " Audio driver   : AY-3-8910\n");

@@ -543,7 +543,7 @@ void Tape::WAV_Open(const string& name) {
             delete[] sch;
             return;
         }
-        delete sch;
+        delete[] sch;
     }
     tapeFileType = TAPE_FTYPE_WAV;
     wav_offset = f_tell(&tape);
@@ -768,7 +768,7 @@ void Tape::MP3_Open(const string& name) {
     uint16_t num_channels =  musicFileGetChannels(mf);
     writeWavHeader(&tape, sample_rate, num_channels);
     bool success = true;
-    UINT num_samples, written = 0;
+    UINT num_samples = 0, written = 0;
     OSD::progressDialog("Convert mp3 to wav", tapeFileName, 0, 0);
     do {
         success = musicFileRead(mf, d_buff, RAM_BUFFER_LENGTH, &mp3_read);
@@ -1255,7 +1255,7 @@ IRAM_ATTR void Tape::Read() {
         uint32_t FPS = 50;
         uint32_t samplesPerFrame = musicFileGetSampleRate(mf) / FPS; // samples/second / frame/second; ~44100 / 50 = 882
         uint32_t statesPerSample = CPU::statesInFrame / samplesPerFrame; // states/frame / samples/frame; ~70000 / 882 = 79
-        FSIZE_t sampleNumber = sampleNumber = tapeCurrent * (musicFileIsStereo(mf) ? 2 : 1) / statesPerSample;
+        FSIZE_t sampleNumber = tapeCurrent * (musicFileIsStereo(mf) ? 2 : 1) / statesPerSample;
         // + wav_offset; // states / states/sample
         size_t t = mp3_read;
         if (sampleNumber < mp3_read) {
