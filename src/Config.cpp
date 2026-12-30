@@ -1,5 +1,6 @@
 #include "Config.h"
 #include "MemESP.h"
+#include "Quorum.h"
 #include "roms.h"
 #include "FileUtils.h"
 #include "ESPectrum.h"
@@ -219,6 +220,27 @@ void Config::initHotkeys() {
 
 extern std::string g_snapshot_loading_path;  // Snapshot.cpp — snapshot mid-load
 
+// Quorum 64 / 128 (Quorum.h): the rom[] slots of its romset. Here and not in Quorum.cpp:
+// roms.h defines the raw images, a second include is a second copy in flash.
+static void bindQuorumRoms() {
+    const int m = Quorum::model();
+    if (!m) return;
+    const bool orig = Config::romSet == "48Kq64o";
+    if (m == 1) {
+        MemESP::rom[0].assign_rom(gb_rom_0_sinclair_48k);
+        MemESP::registerOverlay(gb_rom_0_sinclair_48k, orig ? gb_overlay_quorum_64o_48 : gb_overlay_quorum_64_48);
+    } else {
+        MemESP::rom[0].assign_rom(gb_rom_0_sinclair_128k);
+        MemESP::registerOverlay(gb_rom_0_sinclair_128k, gb_overlay_quorum_128_128);
+        MemESP::rom[1].assign_rom(gb_rom_0_sinclair_48k);
+        MemESP::registerOverlay(gb_rom_0_sinclair_48k, gb_overlay_quorum_128_48);
+        MemESP::rom[2].assign_rom(gb_rom_quorum_sys);
+    }
+    // The board has its own TR-DOS, patched for #80-#85: the Beta-128 ROM choice is not for it.
+    MemESP::rom[4].assign_rom(gb_rom_4_trdos_505d);
+    MemESP::registerOverlay(gb_rom_4_trdos_505d, m == 1 ? gb_overlay_quorum_64_dos : gb_overlay_quorum_128_dos);
+}
+
 void Config::requestMachine(const string& newArch, const string& newRomSet)
 {
 #if !PICO_RP2040
@@ -432,6 +454,7 @@ void Config::requestMachine(const string& newArch, const string& newRomSet)
         MemESP::rom[4].assign_rom(base);
         MemESP::registerOverlay(gb_rom_4_trdos_505d, ov);
     }
+    bindQuorumRoms();       // over the 48K / Pentagon set bound above
 }
 
 // RAM fallback for Config when no SD card

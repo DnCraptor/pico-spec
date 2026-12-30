@@ -35,6 +35,7 @@ visit https://zxespectrum.speccy.org/contacto
 
 #include "Video.h"
 #include "Leningrad.h"
+#include "Quorum.h"
 #include "Debug.h"
 #include "Subsystem.h"
 #include "Buffer.h"
@@ -2224,6 +2225,9 @@ void VIDEO::Reset() {
                 const int d = len == 1 ? Leningrad::kPaperDelta1 : Leningrad::kPaperDelta2;
                 tStatesScreen += d;
                 tStatesBorder += d;
+            } else if (Quorum::is64()) {
+                tStatesScreen += Quorum::kPaperDelta64;
+                tStatesBorder += Quorum::kPaperDelta64;
             }
         }
         VsyncFinetune[0] = 0;
@@ -2375,7 +2379,7 @@ void VIDEO::Reset() {
     memset((uint8_t *)VIDEO::dirty_lines,0x01,SPEC_H);
     #endif // DIRTY_LINES
 
-    VIDEO::snow_toggle = (Config::arch != "P1024" && Config::arch != "P512" && Config::arch != "Pentagon" && Config::arch != "Profi" && !Leningrad::model()) ? Config::render : false;
+    VIDEO::snow_toggle = (Config::arch != "P1024" && Config::arch != "P512" && Config::arch != "Pentagon" && Config::arch != "Profi" && !Leningrad::model() && !Quorum::is64()) ? Config::render : false;
 
     if (VIDEO::snow_toggle) {
         Draw = &Blank_Snow;

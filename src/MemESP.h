@@ -118,6 +118,11 @@ static inline uint8_t* butter_nc(uint32_t ba) {
 }
 #endif
 
+// Quorum (Quorum.h): window 0 is RAM under ROM there. g_quorum_w0 = a write to it goes
+// to write0(); both are 0 on every other machine.
+extern uint8_t g_quorum, g_quorum_w0;
+namespace Quorum { void remap(); void write0(uint16_t address, uint8_t data); }
+
 class mem_desc_t {
     static std::list<mem_desc_t> pages; // a pool of assigned pages
     static uint8_t* plugged_in[4]; // pointers are plugged to 64k space (do not revoke 'em)
@@ -410,6 +415,7 @@ public:
     static int getByteContention(uint16_t addr);
 
     inline static void recoverPage0() {
+        if (__builtin_expect(g_quorum != 0, 0)) { Quorum::remap(); return; }
         MemESP::ramCurrent[0] = MemESP::newSRAM ? MemESP::ram[MEM_PG_CNT + MemESP::romLatch].sync(0) :
                                (MemESP::page0ram ? MemESP::ram[0].sync(0) : MemESP::rom[MemESP::romInUse].direct());
     }
@@ -483,6 +489,10 @@ inline void MemESP::writebyte(uint16_t addr, uint8_t data)
         return;
     }
 #endif
+    if (__builtin_expect(g_quorum_w0 != 0, 0) && page == 0) {
+        Quorum::write0(addr, data);
+        return;
+    }
     uint8_t* p = ramCurrent[page];
     // Accessor-mode bank: write goes straight to the SPI backing store
     // (must be checked before the ROM filter — nullptr < 0x11000000).

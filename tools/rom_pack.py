@@ -127,6 +127,12 @@ def pack_family(fam, out_dir):
         report['variants'].append({'name': v['name'], 'sym': v['sym'],
                                    'overlay_sym': osym, 'len': len(blob),
                                    'runs': nruns, 'diff_bytes': ndiff})
+    # Pages with no base close enough: shipped raw (Quorum 128 SYS ROM).
+    for r in fam.get('raw', []):
+        data = load_rom(os.path.join(src_dir, r['key'] + '.bin'), r['sym'])
+        cdata.append(_c_array(r['sym'], data)); cdata.append('')
+        hdr.append('extern const unsigned char %s[];' % r['sym'])
+        report.setdefault('raw', []).append({'name': r['name'], 'sym': r['sym'], 'len': len(data)})
     hdr.append('}')
 
     open(os.path.join(out_dir, '%s_overlays.c' % fam['id']), 'w').write("\n".join(cdata) + "\n")
@@ -226,6 +232,26 @@ FAMILIES = {
             {'key': 'bank1_romain', 'name': 'Profi bank1 (ROMain)', 'sym': 'gb_rom_profi_romain_bank1',
              'base': {'name': 'bank1', 'sym': 'gb_rom_profi_bank1'}},
         ],
+    },
+    # Quorum 64 / 128 (src/Quorum.h). Pages of the images in quorum-reborn (UncleRus):
+    # QU4V93T4 (CRC32 A1D4CB9A) = 64_dos + 64_48, QU7V42 (E950EEE5) = 128_sys, 128_dos,
+    # 128_128, 128_48; quorum48.rom (48085B0E) = 64o_48. One base per rom[] slot of a
+    # romset: the MemESP registry is keyed by the base pointer.
+    'quorum': {
+        'id': 'quorum',
+        'base': {'name': '../../48k/src/sinclair_48k', 'sym': 'gb_rom_0_sinclair_48k'},
+        'variants': [
+            {'key': '64_48',   'name': 'Quorum 64 BASIC',       'sym': 'qu64_48'},
+            {'key': '64o_48',  'name': 'Quorum 64 CP/M BASIC',  'sym': 'qu64o_48'},
+            {'key': '64_dos',  'name': 'Quorum 64 TR-DOS',      'sym': 'qu64_dos',
+             'base': {'name': '../../trdos/src/trdos_505d', 'sym': 'gb_rom_4_trdos_505d'}},
+            {'key': '128_48',  'name': 'Quorum 128 BASIC-48',   'sym': 'qu128_48'},
+            {'key': '128_128', 'name': 'Quorum 128 BASIC-128',  'sym': 'qu128_128',
+             'base': {'name': '../../pentagon/src/sinclair_128k_0', 'sym': 'gb_rom_0_sinclair_128k'}},
+            {'key': '128_dos', 'name': 'Quorum 128 TR-DOS',     'sym': 'qu128_dos',
+             'base': {'name': '../../trdos/src/trdos_505d', 'sym': 'gb_rom_4_trdos_505d'}},
+        ],
+        'raw': [{'key': '128_sys', 'name': 'Quorum 128 SYS (ROM-MENU V4.2)', 'sym': 'gb_rom_quorum_sys'}],
     },
 }
 

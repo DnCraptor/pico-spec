@@ -1,0 +1,63 @@
+{
+  "id": "quorum",
+  "base": "../../48k/src/sinclair_48k",
+  "base_sym": "gb_rom_0_sinclair_48k",
+  "base_len": 16384,
+  "variants": [
+    {
+      "name": "Quorum 64 BASIC",
+      "sym": "qu64_48",
+      "overlay_sym": "gb_overlay_quorum_64_48",
+      "len": 2105,
+      "runs": 74,
+      "diff_bytes": 1649
+    },
+    {
+      "name": "Quorum 64 CP/M BASIC",
+      "sym": "qu64o_48",
+      "overlay_sym": "gb_overlay_quorum_64o_48",
+      "len": 2098,
+      "runs": 72,
+      "diff_bytes": 1654
+    },
+    {
+      "name": "Quorum 64 TR-DOS",
+      "sym": "qu64_dos",
+      "overlay_sym": "gb_overlay_quorum_64_dos",
+      "len": 400,
+      "runs": 15,
+      "diff_bytes": 298
+    },
+    {
+      "name": "Quorum 128 BASIC-48",
+      "sym": "qu128_48",
+      "overlay_sym": "gb_overlay_quorum_128_48",
+      "len": 2112,
+      "runs": 77,
+      "diff_bytes": 1638
+    },
+    {
+      "name": "Quorum 128 BASIC-128",
+      "sym": "qu128_128",
+      "overlay_sym": "gb_overlay_quorum_128_128",
+      "len": 678,
+      "runs": 35,
+      "diff_bytes": 456
+    },
+    {
+      "name": "Quorum 128 TR-DOS",
+      "sym": "qu128_dos",
+      "overlay_sym": "gb_overlay_quorum_128_dos",
+      "len": 1623,
+      "runs": 123,
+      "diff_bytes": 873
+    }
+  ],
+  "raw": [
+    {
+      "name": "Quorum 128 SYS (ROM-MENU V4.2)",
+      "sym": "gb_rom_quorum_sys",
+      "len": 16384
+    }
+  ]
+}

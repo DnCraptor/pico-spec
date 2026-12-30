@@ -35,6 +35,7 @@ visit https://zxespectrum.speccy.org/contacto
 */
 
 #include "Leningrad.h"
+#include "Quorum.h"
 #include "Ports.h"
 #include "AySound.h"
 #include "SAASound.h"
@@ -286,7 +287,7 @@ void Ports::sndTraceDump() {
 
 // The ULA inserts wait states on its port only where there is a ULA.
 static inline __attribute__((always_inline)) bool ulaContends() {
-  return !(Z80Ops::isPentagon || Z80Ops::isProfi || g_len_fe);
+  return !(Z80Ops::isPentagon || Z80Ops::isProfi || g_len_fe || g_quorum);
 }
 
 // Leningrad has no ULA, hence no floating bus (Leningrad.h): Leningrad-1 answers every
@@ -599,6 +600,11 @@ IRAM_ATTR uint8_t Ports::input(uint16_t address) {
     // Wiki: ULA port non-contended addr = N:1,C:3; contended addr = C:1,C:3
     //        Non-ULA contended addr = C:1,C:1,C:1,C:1; non-contended = N:4
     VIDEO::Draw(1, MemESP::ramContended[rambank]); // I/O Contention (Early)
+  }
+
+  if (__builtin_expect(g_quorum != 0, 0) && Quorum::portIn(address, &data)) {
+    VIDEO::Draw(3, false);
+    return data;
   }
 
   if (MEM_PG_CNT > 64 && address == 0xAFF7) {
@@ -1628,6 +1634,9 @@ static inline void profiFdcSysWrite(uint8_t data) {
     ESPectrum::fdd.control |= kRVMWD177XDDEN;
 }
 
+// The Beta-128 system register for a board that has it on another port (Quorum #85).
+__attribute__((noinline)) void Ports::fdcSysWrite(uint8_t data) { profiFdcSysWrite(data); }
+
 IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
   int Audiobit;
 #if SND_PORT_TRACE
@@ -1730,6 +1739,11 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
   if (Z80Ops::isByte && !ESPectrum::trdos && (a8 & 0x7F) == 0x1F)
     Config::byteTestRomToggle();
   p_states = CPU::tstates;
+
+  if (__builtin_expect(g_quorum != 0, 0) && Quorum::portOut(address, data)) {
+    VIDEO::Draw(3, false);
+    return;
+  }
 
 #if !PICO_RP2040
   // ZiFi NIC port: A0..A7 == 0xEF, A8..A15 selects register (0x00..0xC7)

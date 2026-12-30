@@ -63,6 +63,7 @@ extern "C" unsigned char gb_rom_4_trdos_505d[];
 #include "roms/48k/48k_overlays.h"
 #include "roms/128k/128k_overlays.h"
 #include "roms/pentagon/pentagon_overlays.h"
+#include "roms/quorum/quorum_overlays.h"
 extern "C" const unsigned char gb_rom_4_trdos_custom[];
 // gb_rom_pentagon_128k (32K blob) removed: Pentagon is a 101-byte overlay over the
 // Sinclair 128K base now (roms/pentagon/). Custom Pentagon uses the 128K custom slot.

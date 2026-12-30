@@ -51,6 +51,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "Tape.h"
 #include "AySound.h"
 #include "loaders.h"
+#include "Quorum.h"
 #include "Config.h"
 
 #include <sys/unistd.h>
@@ -81,6 +82,7 @@ bool LoadSnapshot(const string& filename, const string& force_arch, const string
         res = FileP::load(filename);
     }
     g_snapshot_loading_path.clear();
+    if (res) Quorum::afterSnapshot();
     if (res && OSDprev) {
         VIDEO::OSD = OSDprev;
         if (Config::aspect_16_9)
@@ -966,6 +968,7 @@ void FileZ80::loader48() {
     MemESP::ramContended[3] = false;
 
     VIDEO::grmem = MemESP::ram[5].direct();
+    Quorum::afterSnapshot();
 
 }
 
@@ -1166,6 +1169,7 @@ void FileZ80::loader128() {
     MemESP::ramContended[3] = (Z80Ops::isPentagon || Z80Ops::isProfi) ? false : (MemESP::bankLatch & 0x01 ? true: false);
 
     VIDEO::grmem = MemESP::videoLatch ? MemESP::ram[7].direct() : MemESP::ram[5].direct();
+    Quorum::afterSnapshot();
 
 }
 

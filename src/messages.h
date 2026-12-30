@@ -514,6 +514,13 @@ static const char *MENU_RESETTO_PENT[2] = { MENU_RESETTO_PENT_EN, MENU_RESETTO_P
 #define MENU_RESETTO_PENTGLUK_ES "Resetear a\n" "Mr Gluk Reset Srvs\n" "TR-DOS\n" "128K\n" "48K\n"
 static const char *MENU_RESETTO_PENTGLUK[2] = { MENU_RESETTO_PENTGLUK_EN, MENU_RESETTO_PENTGLUK_ES };
 
+#define MENU_RESETTO_QUORUM_EN "Reset to\n" "ROM-MENU\n" "TR-DOS\n" "128K\n" "48K\n"
+#define MENU_RESETTO_QUORUM_ES "Resetear a\n" "ROM-MENU\n" "TR-DOS\n" "128K\n" "48K\n"
+static const char *MENU_RESETTO_QUORUM[2] = { MENU_RESETTO_QUORUM_EN, MENU_RESETTO_QUORUM_ES };
+#define MENU_RESETTO_QUORUM64_EN "Reset to\n" "TR-DOS\n" "48K\n"
+#define MENU_RESETTO_QUORUM64_ES "Resetear a\n" "TR-DOS\n" "48K\n"
+static const char *MENU_RESETTO_QUORUM64[2] = { MENU_RESETTO_QUORUM64_EN, MENU_RESETTO_QUORUM64_ES };
+
 // Profi reset menu: Service ROM=1, TR-DOS=2, 128K=3, 48K=4
 #define MENU_RESETTO_PROFI_EN "Reset to\n" "Service ROM\n" "TR-DOS\n" "128K\n" "48K\n"
 #define MENU_RESETTO_PROFI_ES "Resetear a\n" "Service ROM\n" "TR-DOS\n" "128K\n" "48K\n"
@@ -1418,7 +1425,8 @@ static const char *MENU_ISSUE2[2] = { "48K Issue 2\n", "48K Issue 2\n"};
 	"Byte\t>\n"\
 	"Murmuzavr mode\t>\n"\
 	"Profi\t>\n"\
-	"Leningrad\t>\n"
+	"Leningrad\t>\n"\
+	"Quorum\t>\n"
 #else
 #define MENU_ARCHS \
     "Spectrum 48K\t>\n"\
@@ -1430,7 +1438,8 @@ static const char *MENU_ISSUE2[2] = { "48K Issue 2\n", "48K Issue 2\n"};
 	"Murmuzavr mode\t>\n"\
 	"Profi\t>\n"\
 	"ALF TV GAME\n"\
-	"Leningrad\t>\n"
+	"Leningrad\t>\n"\
+	"Quorum\t>\n"
 #endif
 static const char *MENU_ARCH[2] = { MENU_ARCH_EN MENU_ARCHS, MENU_ARCH_ES MENU_ARCHS };
 
@@ -1440,14 +1449,16 @@ static const char *MENU_ARCH[2] = { MENU_ARCH_EN MENU_ARCHS, MENU_ARCH_ES MENU_A
 // 128K/Pentagon do real paging → NULL deref → Z80 loops on junk → hang.
 #define MENU_ARCHS_NO_SD \
     "Spectrum 48K\t>\n"\
-	"Leningrad\t>\n"
+	"Leningrad\t>\n"\
+	"Quorum\t>\n"
 #else
 #define MENU_ARCHS_NO_SD \
     "Spectrum 48K\t>\n"\
     "Spectrum 128K\t>\n"\
 	"Pentagon 128K\t>\n"\
 	"ALF TV GAME\n"\
-	"Leningrad\t>\n"
+	"Leningrad\t>\n"\
+	"Quorum\t>\n"
 #endif
 static const char *MENU_ARCH_NO_SD[2] = { MENU_ARCH_EN MENU_ARCHS_NO_SD, MENU_ARCH_ES MENU_ARCHS_NO_SD };
 
@@ -1550,6 +1561,12 @@ static const char *MENU_ROMSBYTE[2] = { MENU_ROMSBYTE_EN, MENU_ROMSBYTE_ES };
 
 #define MENU_LENINGRADS "Leningrad-1\n" "Leningrad-2\n"
 static const char *MENU_LENINGRAD[2] = { MENU_ARCH_EN MENU_LENINGRADS, MENU_ARCH_ES MENU_LENINGRADS };
+
+// Quorum 64 / 128 (Quorum.h). CP/M = the original ROM without TR-DOS. The 128s are the
+// last rows: RP2040 without SD / PSRAM has no pages for them.
+#define MENU_QUORUMS_64 "Quorum 64\n" "Quorum 64 CP/M ROM\n"
+#define MENU_QUORUMS_128 "Quorum 128\n" "Quorum 128+ (AY)\n"
+static const char *MENU_QUORUM[2] = { MENU_ARCH_EN MENU_QUORUMS_64, MENU_ARCH_ES MENU_QUORUMS_64 };
 
 static const char *MENU_BYTE_COBMECT_MODE[2] = { "COBMECT. Mode\n", "COBMECT. Mode\n" };
 

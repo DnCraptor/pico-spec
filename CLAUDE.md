@@ -671,7 +671,7 @@ the source commits.
 
 ## Leningrad-1 / Leningrad-2 (`src/Leningrad.*`) — ported from pico-speccy, NOT hw-tested
 
-48K romsets `"48Klen1"` / `"48Klen2"` on the stock Sinclair ROM, last row of the Machine
+48K romsets `"48Klen1"` / `"48Klen2"` on the stock Sinclair ROM, second to last row of the Machine
 menu (all variants, RP2040 included). The facts and constants are in `Leningrad.h`.
 
 - `Leningrad::apply()` (from `CPU::updateStatesInFrame`) derives the `g_len_*` bytes the
@@ -688,6 +688,26 @@ menu (all variants, RP2040 included). The facts and constants are in `Leningrad.
   turbo); the glitch pass is its own renderer (`VIDEO::MainScreen_Len`) picked by
   `MainScreen_Blank`, so other machines pay one test per line; ULA timing Early/Late is
   forced to Early.
+
+## Quorum 64 / 128 / 128+ (`src/Quorum.*`) — ported from pico-speccy, NOT hw-tested
+
+Romsets `"48Kq64"` / `"48Kq64o"` (original CP/M ROM) under arch 48K, `"128Kq"` / `"128Kq+"`
+(AY) under Pentagon. Ports and timing: `Quorum.h`. Source commits downstream: efd96430,
+e7fc70e4, 2027dee7, edf803c0, 790fd883. Quorum 256/1024 and Navigator were not taken.
+
+- `g_quorum` is set only by `Quorum::reset()` (end of `CPU::reset`). Until then
+  `requestMachine` runs with the PREVIOUS machine's value: use `Quorum::model()` there.
+- Window 0 belongs to `Quorum::remap()`; `MemESP::recoverPage0()` forwards to it. Do not
+  assign `ramCurrent[0]` / `romInUse` for a Quorum elsewhere. After any loader that sets
+  the #7FFD latches call `Quorum::afterSnapshot()`.
+- `g_quorum_w0` diverts writes to #0000-#3FFF (shadow RAM under ROM, write protect):
+  one byte test in `MemESP::writebyte`.
+- **Q64 after reset has #00 = 0, so `USR 15616` enters the shadow RAM, not TR-DOS** — its ROM
+  sets D7 only on the NMI + Caps Shift path. Not a bug.
+- `roms.h` DEFINES the raw images as `static const`: include it from one more .cpp and
+  16 KB+ of flash is duplicated. That is why `bindQuorumRoms()` lives in Config.cpp.
+- The 64 shares Leningrad-1's cyclic border (`g_len_wrap`).
+- Left out: the downstream's "keys to guest" mode (F1-F6, arrows, Backspace on #7E).
 
 ## Tools
 

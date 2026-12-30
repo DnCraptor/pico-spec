@@ -58,6 +58,7 @@ public:
     static void leningradFe(uint8_t data);     // OUT to an odd port that clocks #FE
 
     static void FDDStep(bool force);
+    static void fdcSysWrite(uint8_t data);
     static void dmaOutput(uint16_t address, uint8_t data);
     static uint8_t dmaInput(uint16_t address);
 

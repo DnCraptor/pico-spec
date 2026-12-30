@@ -22,6 +22,7 @@
 #include <algorithm>
 
 #include "Leningrad.h"
+#include "Quorum.h"
 #include "Z80_JLS/z80.h"
 #include "Ports.h"
 #include "Video.h"
@@ -971,6 +972,12 @@ IRAM_ATTR void Z80::check_trdos() {
         return;
     }
 
+    // Quorum: window 0 is Quorum::remap's; only the two DOS edges can act.
+    if (g_quorum) {
+        if (ESPectrum::trdos ? REG_PCh >= 0x40 : REG_PCh == 0x3D) Quorum::trdosEdge(REG_PCh);
+        return;
+    }
+
 #if !PICO_RP2040
     if (DivMMC::enabled) return; // DivMMC automap handled in fetchOpcode/exec_nocheck
     if (MB02::enabled) return;   // MB-02 uses tape-compatible hooks, not 0x3Dxx trap
@@ -1186,6 +1193,7 @@ void Z80::doNMI(void) {
         MB02::writePort17(0x60); // SRAM page 0, write enable
     }
 #endif
+    if (g_quorum) Quorum::nmiAck();     // clears #00: on the 128 the SYS ROM answers at #0066
     nmi();
 
 }
@@ -1194,6 +1202,7 @@ void Z80::doNMIDOS(void) {
 
     activeNMIDOS = false;
     lastFlagQ = false;
+    if (g_quorum) { nmi(); return; }    // no Magic Button of a Beta-128
 
     // Save current state
     nmiDos_savedRomInUse = MemESP::romInUse;

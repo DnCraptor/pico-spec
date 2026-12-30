@@ -1,5 +1,6 @@
 // Leningrad-1 / Leningrad-2. See Leningrad.h. Flash-resident on purpose.
 #include "Leningrad.h"
+#include "Quorum.h"
 
 #include "Config.h"
 #include "ESPectrum.h"
@@ -28,6 +29,6 @@ void Leningrad::apply() {
     g_len_fe = (uint8_t)m;
     g_len_kemp_hi = m == 1 ? 0xE0 : 0;
     g_len_kbmask = m == 2 ? 0x5F : 0xFF;
-    g_len_wrap = m == 1;
+    g_len_wrap = m == 1 || Quorum::is64();
     VIDEO::len_glitch = m == 1;     // the board itself, not an option
 }

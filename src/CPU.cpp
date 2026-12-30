@@ -35,6 +35,7 @@ visit https://zxespectrum.speccy.org/contacto
 
 #include "CPU.h"
 #include "Leningrad.h"
+#include "Quorum.h"
 #include "ESPectrum.h"
 #include "MemESP.h"
 #include "Ports.h"
@@ -109,6 +110,10 @@ void CPU::updateStatesInFrame() {
             IntStart = 0;
             IntEnd = len == 1 ? Leningrad::kIntLen1 : Leningrad::kIntLen2;
             CPU::latetiming = 0;
+        } else if (Quorum::is64()) {
+            IntStart = 0;
+            IntEnd = Quorum::kIntLen64;
+            CPU::latetiming = 0;
         }
     } else if (Config::arch == "128K" || Z80Ops::isALF) {
         statesInFrame = TSTATES_PER_FRAME_128;
@@ -152,7 +157,7 @@ void CPU::reset() {
 #endif
     if (Config::arch == "48K") {
         Z80Ops::isByte = (Config::romSet48 == "48Kby");
-        Ports::getFloatBusData = Leningrad::model() ? &Ports::getFloatBusDataLen : &Ports::getFloatBusData48;
+        Ports::getFloatBusData = Leningrad::model() || Quorum::is64() ? &Ports::getFloatBusDataLen : &Ports::getFloatBusData48;
         Z80Ops::is48 = true;
         Z80Ops::is128 = false;
         Z80Ops::isPentagon = false;
@@ -226,8 +231,8 @@ void CPU::reset() {
     }
 #endif
 
-    // TR-DOS (betadisk) is mandatory on Pentagon — force on without saving.
-    if ((Z80Ops::isPentagon || Z80Ops::isProfi) && !Config::betadisk) Config::betadisk = true;
+    // TR-DOS (betadisk) is mandatory on Pentagon and Quorum — force on without saving.
+    if ((Z80Ops::isPentagon || Z80Ops::isProfi || Quorum::is64()) && !Config::betadisk) Config::betadisk = true;
 
     // Timex video is incompatible with Byte ROM sets — auto-disable.
 #if !PICO_RP2040
@@ -246,6 +251,8 @@ void CPU::reset() {
 
     prev_tstates = 0;
     tstates_diff = 0;
+
+    Quorum::reset();        // last: takes window 0 (and the #7FFD windows of the 128) over
 }
 
 IRAM_ATTR void CPU::step() {

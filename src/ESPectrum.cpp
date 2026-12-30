@@ -42,6 +42,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "Config.h"
 #include "ESPectrum.h"
 #include "Leningrad.h"
+#include "Quorum.h"
 #include "FileUtils.h"
 #include "sdcard.h"
 #include "MemESP.h"
@@ -1415,7 +1416,8 @@ void ESPectrum::reset(uint8_t romInUse) {
   extern uint32_t g_fdcCmdCount;
   g_fdcCmdCount = 0;
 #endif
-  // Memory
+  // Memory. No machine owns window 0 until CPU::reset() below.
+  g_quorum = g_quorum_w0 = 0;
   MemESP::page0ram = 0;
   MemESP::romInUse = romInUse;
   MemESP::bankLatch = 0;
@@ -1693,6 +1695,28 @@ static uint8_t pqdosScancode(fabgl::VirtualKey vk) {
   }
 }
 #endif
+
+// Quorum extended keyboard, port #7E (Quorum.h): ext[i] = row A(8+i), bits 0..5, 1 =
+// pressed. The map is ZXMAK2's (KeyboardQuorum); only keys with nothing of their own on
+// the Spectrum matrix.
+static __attribute__((noinline)) void quorumKeys(fabgl::Keyboard* Kbd) {
+  using namespace fabgl;
+  struct K { VirtualKey a, b; uint8_t row, bit; };
+  static const K map[] = {
+      {VK_PAGEUP, VK_NONE, 0, 0}, {VK_PAGEDOWN, VK_NONE, 0, 1}, {VK_KP_1, VK_KP_END, 0, 3}, {VK_KP_2, VK_KP_DOWN, 0, 4},
+      {VK_CAPSLOCK, VK_NONE, 1, 0}, {VK_KP_4, VK_KP_LEFT, 1, 3}, {VK_KP_6, VK_KP_RIGHT, 1, 5},
+      {VK_TAB, VK_NONE, 2, 0}, {VK_KP_7, VK_KP_HOME, 2, 3}, {VK_KP_5, VK_KP_CENTER, 2, 4}, {VK_KP_9, VK_KP_PAGEUP, 2, 5},
+      {VK_DELETE, VK_NONE, 3, 2}, {VK_KP_DIVIDE, VK_NONE, 3, 3}, {VK_KP_8, VK_KP_UP, 3, 4}, {VK_KP_MINUS, VK_NONE, 3, 5},
+      {VK_KP_MULTIPLY, VK_NONE, 4, 4},
+      {VK_KP_3, VK_KP_PAGEDOWN, 6, 5},
+      {VK_KP_0, VK_KP_INSERT, 7, 3}, {VK_KP_PERIOD, VK_KP_DELETE, 7, 4}, {VK_KP_PLUS, VK_NONE, 7, 5},
+  };
+  uint8_t k[8] = {};
+  for (const K& e : map)
+    if (Kbd->isVKDown(e.a) || (e.b != VK_NONE && Kbd->isVKDown(e.b)))
+      k[e.row] |= (uint8_t)(1u << e.bit);
+  for (int i = 0; i < 8; i++) Quorum::ext[i] = k[i];
+}
 
 IRAM_ATTR void ESPectrum::processKeyboard() {
   static uint8_t PS2cols[8] = {0xbf, 0xbf, 0xbf, 0xbf, 0xbf, 0xbf, 0xbf, 0xbf};
@@ -2144,6 +2168,8 @@ IRAM_ATTR void ESPectrum::processKeyboard() {
       );
       bitWrite(PS2cols[7], 4,
                (!Kbd->isVKDown(fabgl::VK_B)) & (!Kbd->isVKDown(fabgl::VK_b)));
+
+      if (g_quorum) quorumKeys(Kbd);
 
 #if !PICO_RP2040
       // ── Profi extended keyboard ─────────────────────────────────────────

@@ -21,7 +21,7 @@ Best performance for case Pimoroni "Pico Plus 2" is used.
 
 ## Features
 
-- ZX Spectrum 48K, 128K, Pentagon 128k/512k/1024k, Profi 1024K, Byte, Leningrad-1/-2 and ALF TV Game. 100% cycle accurate emulation.
+- ZX Spectrum 48K, 128K, Pentagon 128k/512k/1024k, Profi 1024K, Byte, Leningrad-1/-2, Quorum 64/128/128+ and ALF TV Game. 100% cycle accurate emulation.
 - State of the art Z80 emulation (Authored by [José Luis Sánchez](https://github.com/jsanchezv/z80cpp))
 - Selectable Sinclair 48K, Sinclair 128K and Amstrad +2 english and spanish ROMs. Byte and ALF TV Game - russian ROMs, + Pentagons with Gluck services ROMs & selectable TR-DOS ROM (5.03 / 5.04TM / 5.05D / custom). Profi 1024K with selectable Karabas-Pro ROM sets (Original, ROMain boot menu, PQDOS, Flash Tool, FDImage).
 - Possibility of using custom ROM with easy flashing procedure from SD card.
@@ -114,6 +114,18 @@ Machine → Leningrad. Both are 48K clones on the stock Sinclair ROM, modelled a
 - Leningrad-1: interrupt at the start of the bottom border, broken last pixel of each character cell, every OUT also reaches port #FE (AY and disk writes are visible and audible, as on the real board)
 - Leningrad-2: interrupt as on the 48K, #FE answers to ports with A0=0 or A5=0
 - To keep the machine after a restart, Preferred ROM for Spectrum 48K must be "Last used" (default)
+
+## Quorum 64 / 128 Emulation Details
+
+Machine → Quorum. Clones with a disk board of their own; not checked on hardware yet.
+
+- Quorum 64: 16 KB of shadow RAM under the ROM, TR-DOS 5.04T; interrupt at the start of the bottom border, no contention, floating bus or snow
+- Quorum 64 CP/M ROM: the original ROM without TR-DOS; NMI boots CP/M from drive A (RP2350: `.cpm` raw images and other CP/M disks with 1024-byte sectors)
+- Quorum 128 (no AY) and 128+ (with AY): start in the ROM-MENU. On RP2040 they need PSRAM or an SD card
+- TR-DOS: "Reset to..." (Alt+F11), the ROM-MENU of the 128, or Caps Shift + NMI on the 64. On the 64 `RANDOMIZE USR 15616` right after a reset lands in the shadow RAM, as its own ROM has it
+- Quorum's extra keys are on the PC keypad, Caps Lock, Tab, Delete, Page Up and Page Down
+- esxDOS and MB-02+ are not available: the board uses their ports
+- To keep the machine after a restart, Preferred ROM for Spectrum 48K / Pentagon must be "Last used" (default)
 
 ## Installing
 

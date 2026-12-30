@@ -190,6 +190,7 @@ typedef struct
     // PRO format flag: Profi CP/M raw disk. Uses MBD-style track builder but
     // with special sector ID layout — first track (cyl 0 side 0) uses IDs
     // {1,2,3,4,9} (5th sector has ID=9 for CP/M boot), other tracks {1,2,3,4,5}.
+    bool proPlainIds;     // IsProFile: a .cpm, no special IDs on the first track
     bool IsProFile;
     // TD0 (Teledisk) flag. Streamed track-by-track from SD to avoid holding the
     // whole (potentially ~1 MB) image in RAM. Packed images (lowercase "td"

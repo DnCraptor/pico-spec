@@ -53,6 +53,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "Debug.h"
 #include "Snapshot.h"
 #include "MemESP.h"
+#include "Quorum.h"
 #include "AlfCart.h"
 #include "Buffer.h"
 #include "Tape.h"
@@ -1760,7 +1761,10 @@ extern const char* const hkDescES[];
 void OSD::bootTrdos() {
     Config::ram_file = NO_RAM_FILE;
     Config::last_ram_file = NO_RAM_FILE;
-    if (Config::arch == "Profi") {
+    if (g_quorum) {
+        ESPectrum::reset();
+        Quorum::bootRom(Quorum::BOOT_TRDOS);
+    } else if (Config::arch == "Profi") {
         ESPectrum::reset(1);
         MemESP::romLatch = 1;
         ESPectrum::trdos = true;
@@ -1807,7 +1811,7 @@ void OSD::nmiAction() {
             MemESP::recoverPage0();
             osdCenteredMsg(Config::byte_cobmect_mode ? OSD_COBMECT_ON[Config::lang] : OSD_COBMECT_OFF[Config::lang], LEVEL_INFO, 500);
         }
-    } else if ((Z80Ops::isPentagon || Z80Ops::isProfi)) {
+    } else if ((Z80Ops::isPentagon || Z80Ops::isProfi) && !g_quorum) {   // Quorum: one NMI, no Magic Button
         menu_level = 0;
         menu_curopt = 1;
         menu_saverect = true;
@@ -2008,7 +2012,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                 }
             } else
 #endif
-            if (Z80Ops::is48) {
+            if (Z80Ops::is48 && (!g_quorum || Config::romSet == "48Kq64o")) {
                 // 48K - just reset directly
                 if (Config::ram_file != NO_RAM_FILE) Config::ram_file = NO_RAM_FILE;
                 Config::last_ram_file = NO_RAM_FILE;
@@ -2016,7 +2020,9 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
             } else {
                 // Build machine-dependent menu
                 string reset_menu;
-                if (Config::arch == "Profi") {
+                if (g_quorum) {
+                    reset_menu = (g_quorum == 1 ? MENU_RESETTO_QUORUM64 : MENU_RESETTO_QUORUM)[Config::lang];
+                } else if (Config::arch == "Profi") {
                     reset_menu = MENU_RESETTO_PROFI[Config::lang];
                 } else if ((Z80Ops::isPentagon || Z80Ops::isProfi)) {
                     if (Config::romSet == "128Kpg")
@@ -2041,7 +2047,10 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                     if (Config::ram_file != NO_RAM_FILE) Config::ram_file = NO_RAM_FILE;
                     Config::last_ram_file = NO_RAM_FILE;
 
-                    if (Config::arch == "Profi") {
+                    if (g_quorum) {
+                        ESPectrum::reset();
+                        Quorum::bootRom(Quorum::bootRow(opt));
+                    } else if (Config::arch == "Profi") {
                         // Service ROM=1, TR-DOS=2, 128K=3, 48K=4
                         if (opt == 1) {
                             // Service ROM: boot SYS ROM (bank0), SYSEN=true (set by reset(0) for Profi).
@@ -2195,7 +2204,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                         fname = zipFname;
                         ext = FileUtils::getLCaseExt(fname);
                     }
-                    if (ext == "trd" || ext == "scl" || ext == "udi" || ext == "fdi" || ext == "td0" || ext == "pro") {
+                    if (ext == "trd" || ext == "scl" || ext == "udi" || ext == "fdi" || ext == "td0" || ext == "pro" || ext == "cpm") {
                         printf("Insert disk %s\n",fname.c_str());
                         rvmWD1793InsertDisk(&ESPectrum::fdd, 0, fname);
                     }
@@ -3247,8 +3256,10 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                                 case 3: base = gb_rom_4_trdos_custom; break;
                                                 default: break;
                                             }
-                                            MemESP::rom[4].assign_rom(base);
-                                            MemESP::registerOverlay(gb_rom_4_trdos_505d, ov);
+                                            if (!g_quorum) {   // has a TR-DOS of its own
+                                                MemESP::rom[4].assign_rom(base);
+                                                MemESP::registerOverlay(gb_rom_4_trdos_505d, ov);
+                                            }
                                         }
                                         menu_curopt = opt2;
                                         menu_saverect = false;
@@ -3339,6 +3350,13 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                         uint8_t newval = sub - 1;
                                         if (newval != Config::esxdos) {
 #if !PICO_RP2040
+                                            // The Quorum's board answers the esxDOS ports (#E3 is its WD1793).
+                                            if (newval && g_quorum) {
+                                                OSD::osdCenteredMsg("esxDOS not available on Quorum", LEVEL_WARN, 2000);
+                                                menu_curopt = sub;
+                                                menu_saverect = false;
+                                                continue;
+                                            }
                                             // Enabling DivMMC/DivIDE/DivSD from Off — check SRAM budget.
                                             // Set esxdos to the chosen variant first so a freeing reboot
                                             // preserves it; restore on ALLOW so the side-effects below run.
@@ -3479,6 +3497,11 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                 // corrupts that and the machine fails to boot. Refuse.
                                 if (newval && Config::arch == "Profi") {
                                     OSD::osdCenteredMsg("MB-02+ not available on Profi", LEVEL_WARN, 2000);
+                                    menu_curopt = 1;
+                                    continue;
+                                }
+                                if (newval && g_quorum) {
+                                    OSD::osdCenteredMsg("MB-02+ not available on Quorum", LEVEL_WARN, 2000);
                                     menu_curopt = 1;
                                     continue;
                                 }
@@ -5256,9 +5279,10 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                     size_t p = arch_menu.find(profi_line);
                     if (p != string::npos) arch_menu.erase(p, profi_line.size());
                 }
-                // Leningrad is the last row of every variant, so its number depends on
-                // what was stripped above (line 0 is the title).
-                const uint8_t len_row = std::count(arch_menu.begin(), arch_menu.end(), '\n') - 1;
+                // Leningrad and Quorum are the last rows of every variant, so their numbers
+                // depend on what was stripped above (line 0 is the title).
+                const uint8_t qu_row = std::count(arch_menu.begin(), arch_menu.end(), '\n') - 1;
+                const uint8_t len_row = qu_row - 1;
                 while (1) {
                     menu_level = 1;
                     uint8_t arch_num = menuRun(arch_menu.c_str());
@@ -5266,7 +5290,27 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                         string arch = Config::arch;
                         string romset = Config::romSet;
                         uint8_t opt2 = 0;
-                        if (arch_num == len_row) { // Leningrad-1 / -2: 48K romsets (Leningrad.h)
+                        if (arch_num == qu_row) { // Quorum 64 / 128: 48K and Pentagon romsets (Quorum.h)
+                            menu_level = 2;
+                            menu_curopt = 1;
+                            menu_saverect = true;
+                            string qm = MENU_QUORUM[Config::lang];
+#if PICO_RP2040
+                            if (ext_ram)
+#endif
+                                qm += MENU_QUORUMS_128;
+                            opt2 = menuRun(qm);
+                            if (opt2) {
+                                static const char* const qsets[] = { "48Kq64", "48Kq64o", "128Kq", "128Kq+" };
+                                arch = opt2 <= 2 ? "48K" : "Pentagon";
+                                romset = qsets[opt2 - 1];
+                                menu_curopt = opt2;
+                                menu_saverect = false;
+                            } else {
+                                menu_curopt = 1;
+                                menu_level = 2;
+                            }
+                        } else if (arch_num == len_row) { // Leningrad-1 / -2: 48K romsets (Leningrad.h)
                             menu_level = 2;
                             menu_curopt = 1;
                             menu_saverect = true;
@@ -5818,8 +5862,14 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                 // Mutual exclusivity
 #if !PICO_RP2040
                                 bool isByte = (romset == "48Kby" || romset == "128Kby");
+                                const bool isQuorum = romset.compare(0, 4, "48Kq") == 0 || romset.compare(0, 5, "128Kq") == 0;
+                                if (isQuorum && Config::esxdos) {   // its #E3 / #E7 / #EB belong to the board
+                                    Config::esxdos = 0;
+                                    DivMMC::init();
+                                    OSD::osdCenteredMsg("esxDOS disabled", LEVEL_WARN, 1500);
+                                }
                                 if (Config::mb02 && (arch == "Pentagon" || arch == "P512" || arch == "P1024" ||
-                                    arch == "Profi" || isByte)) {
+                                    arch == "Profi" || isByte || isQuorum)) {
                                     Config::mb02 = 0;
                                     MB02::init();
                                     OSD::osdCenteredMsg("MB-02+ disabled", LEVEL_WARN, 2000);

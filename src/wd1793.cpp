@@ -35,6 +35,7 @@ THE SOFTWARE.
 #include "Z80_JLS/z80.h"  // Z80Ops::isProfi — cached arch bool for hot paths
 #include "Ports.h"
 #include "MemESP.h"
+#include "Quorum.h"
 #include "OSDMain.h"
 #include "messages.h"
 #include "Z80_JLS/z80.h"
@@ -1196,7 +1197,8 @@ IRAM_ATTR void rvmWD1793Step(rvmWD1793 *wd, uint32_t steps) {
 #if !PICO_RP2040
   // Hoisted out of the per-byte loop: arch/CPM-bit/fastmode can't change
   // while the Z80 is suspended inside this call.
-  const bool profi_cpm = (Ports::portDFFD & 0x20) && Z80Ops::isProfi;
+  // Quorum: its loaders poll #85 for INTRQ / DRQ just as Profi's CP/M does.
+  const bool profi_cpm = ((Ports::portDFFD & 0x20) && Z80Ops::isProfi) || g_quorum;
 #endif
 
   for (;steps > 0; steps--) {
@@ -1662,8 +1664,10 @@ IRAM_ATTR void rvmWD1793Write(rvmWD1793 *wd,uint8_t a,uint8_t value) {
             //   - SYS ROM active (romInUse==0) — boot ROM FDC probe at 0x0710.
             // TR-DOS (romInUse=1, CP/M off) relies on BUSY=0 after instant
             // completion, so the oneshot stays OFF there.
-            if (Z80Ops::isProfi &&
-                ((Ports::portDFFD & 0x20) || MemESP::romInUse == 0))
+            // Quorum: the same, for whatever runs outside its TR-DOS.
+            if ((Z80Ops::isProfi &&
+                 ((Ports::portDFFD & 0x20) || MemESP::romInUse == 0)) ||
+                (g_quorum && !ESPectrum::trdos))
               wd->typeI_busy_oneshot = true;
 
             _do(wd);
@@ -2532,17 +2536,20 @@ bool rvmWD1793InsertDisk(rvmWD1793 *wd, unsigned char UnitNum, const std::string
     } else if (Filename.length() >= 4 &&
                (Filename.substr(Filename.length() - 4) == ".pro" ||
                 Filename.substr(Filename.length() - 4) == ".PRO" ||
-                Filename.substr(Filename.length() - 4) == ".Pro")) {
+                Filename.substr(Filename.length() - 4) == ".Pro" ||
+                FileUtils::getLCaseExt(Filename) == "cpm")) {
         // PRO file — Profi CP/M raw disk image, no header.
         // Layout per UnrealSpeccy wldr_pro.cpp: 80 cyl × 2 sides × 5 sec × 1024 bytes = 800 KB.
         // First track (cyl 0 side 0) uses special sector IDs {1,2,3,4,9}; other
         // tracks use {1,2,3,4,5}. Reuses MBD reader; PRO-specific ID array applied
         // inside mbdLoadTrack when IsProFile is set.
+        // .cpm = the same raw image of a Quorum CP/M disk, its first track numbered 1..5.
         wd->disk[UnitNum]->IsSCLFile = false;
         wd->disk[UnitNum]->IsUDIFile = false;
         wd->disk[UnitNum]->IsFDIFile = false;
         wd->disk[UnitNum]->IsMBDFile = true;
         wd->disk[UnitNum]->IsProFile = true;
+        wd->disk[UnitNum]->proPlainIds = FileUtils::getLCaseExt(Filename) == "cpm";
         wd->disk[UnitNum]->sclDataOffset = 0;
 
         FSIZE_t fsize = f_size(wd->disk[UnitNum]->Diskfile);
@@ -3440,7 +3447,7 @@ void mbdLoadTrack(rvmWD1793 *wd, uint32_t cyl, uint8_t side) {
             // IDs {1,2,3,4,9} per UnrealSpeccy wldr_pro.cpp. All other tracks
             // use standard {1,2,3,4,5}.
             uint8_t sec_id;
-            if (disk->IsProFile && cyl == 0 && side == 0) {
+            if (disk->IsProFile && !disk->proPlainIds && cyl == 0 && side == 0) {
                 static const uint8_t sn0[5] = {1, 2, 3, 4, 9};
                 sec_id = (sec < 5) ? sn0[sec] : (uint8_t)(sec + 1);
             } else {

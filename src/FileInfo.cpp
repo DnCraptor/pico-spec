@@ -768,7 +768,7 @@ static void viewTD0(FIL* f, FSIZE_t fileSize, string& info, int& lines) {
 }
 
 // ---- PRO (Profi CP/M raw floppy image, no header) ----
-static void viewPRO(FIL* f, FSIZE_t fileSize, string& info, int& lines) {
+static void viewPRO(FIL* f, FSIZE_t fileSize, string& info, int& lines, bool cpm) {
     // Layout per wd1793 loadDisk(): 819200 = 80T/2S/5×1024 (800K),
     // 409600 = 80T/1S (400K); anything else falls back to the 800K geometry.
     uint8_t tracks = 80, sides = 2, spt = 5;
@@ -776,11 +776,11 @@ static void viewPRO(FIL* f, FSIZE_t fileSize, string& info, int& lines) {
     if (fileSize == 409600) sides = 1;
 
     char line[48];
-    info += "Profi CP/M floppy\n"; lines++;
+    info += cpm ? "Quorum CP/M floppy\n" : "Profi CP/M floppy\n"; lines++;
     snprintf(line, sizeof(line), "%dT %dS  %d sec x %dB", tracks, sides, spt, secSize);
     info += line; info += "\n"; lines++;
     // First track uses special sector IDs (copy-protection-friendly layout).
-    info += "Track 0/0 IDs: 1,2,3,4,9\n"; lines++;
+    if (!cpm) { info += "Track 0/0 IDs: 1,2,3,4,9\n"; lines++; }
 }
 
 // ---- HDD (raw hard-disk image, no header) ----
@@ -875,7 +875,7 @@ void FileInfo::viewInfo(const string& path) {
     else if (ext == "fdi") viewFDI(&f, fileSize, info, lines);
     else if (ext == "udi") viewUDI(&f, fileSize, info, lines);
     else if (ext == "hdf") viewHDF(&f, fileSize, info, lines);
-    else if (ext == "pro") viewPRO(&f, fileSize, info, lines);
+    else if (ext == "pro" || ext == "cpm") viewPRO(&f, fileSize, info, lines, ext == "cpm");
     else if (ext == "mbd") viewMBD(&f, fileSize, info, lines);
     else if (ext == "td0") viewTD0(&f, fileSize, info, lines);
     else if (ext == "hdd") viewHDD(&f, fileSize, info, lines);

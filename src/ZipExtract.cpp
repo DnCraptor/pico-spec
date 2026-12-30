@@ -689,7 +689,7 @@ void ZipExtract::cleanup() {
     f_unlink(TEMP_FILE);
     const char* exts[] = {
         ".sna", ".z80", ".p", ".tap", ".tzx", ".pzx", ".wav", ".mp3",
-        ".trd", ".scl", ".udi", ".fdi", ".td0", ".mbd", ".pro",
+        ".trd", ".scl", ".udi", ".fdi", ".td0", ".mbd", ".pro", ".cpm",
         ".mmc", ".hdf", ".hdd", ".vhd", ".iso", ".rom", ".bin", NULL
     };
     for (int i = 0; exts[i]; i++) {
