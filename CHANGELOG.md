@@ -1,0 +1,133 @@
+# Changelog
+
+Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
+
+## 1.2.31 - 2026-12-30 (release)
+
+Most builds were not run on real boards.
+
+New machines
+- Leningrad-1 and Leningrad-2 (48K clones with their own memory waits, border and interrupt position)
+- Quorum 64 (also with the original CP/M ROM), 128, 128+, 256 and 1024
+
+Tape and storage
+- SAVE from BASIC appends to `/saved.tap` on the SD card; without a card it goes out as sound
+- Tape menu: Eject tape
+- mp3 to wav: the length written to the WAV header was random
+- SD writes and the DivMMC write response fixed; a mounted ZIP is no longer overwritten by the next one
+
+Keyboard, mouse, gamepads
+- Mouse wheel and middle button on the Kempston mouse port
+- USB mice, joysticks and gamepads are decoded by their own HID description
+- PS/2 keyboard finds its way back after a lost bit; key auto-repeat as on a PC
+- USB hubs: more devices are recognised behind them
+- Kempston: Select reaches the guest (bit 6)
+
+Sound
+- HDMI audio reworked: recommended clock values, sound during vertical sync too, no doubled packets (RP2350)
+- HDMI audio chosen with a VGA monitor: the sound goes to the normal output instead of nowhere
+- AY stereo BAC and CBA, DC offset removed from the output
+- Byte: timer modes corrected, original ROM dumps
+- PCM5122 on RP2350-PiZero is a separate file again
+
+Network
+- ZX UNO UART: status bits are in their real places (issue 59)
+
+Builds
+- RP2040 builds are back, PICO-PC and Pico DV included
+- TV-SOFT on Murmulator with SPI PSRAM: the I2S DAC was left without sound
+- MIDI output of Pico DV moved to GPIO 20
+- Esc closes the About window again
+
+## 1.2.28 - 2026-07-21
+
+- Karabas-Pro: selectable ROM sets (Original, ROMain, PQDOS, Flash Tool, FDImage), Menu key hotkeys, serial mouse, ZX UNO UART, larger clock memory (RP2350)
+- Own default configuration ("Save as Default"), factory reset options
+- Hardware info: live uptime; F5 browser: switching between SD and USB
+- Boards with Puya flash start
+- FDI copy protection: physically damaged sectors stay damaged (RP2350)
+- Murmuzavr: the chosen size is remembered and leaves PSRAM for the rest
+- Built-in MIDI synths understand GM System On
+
+## 1.2.27 - 2026-07-07
+
+- Intermittent hang at boot fixed
+- Less memory used on RP2040
+- Network speed test
+
+## 1.2.26 - 2026-07-03
+
+- USB flash drives as a second disk, or the only one when there is no SD card (RP2350)
+- ESP-01S over a USB serial dongle (RP2350)
+- SD card inserted after boot is mounted
+- General Sound clock changes on the fly
+- SPI PSRAM: both cores can use it at once; this damaged General Sound samples
+- Factory reset with on-screen prompts, USB keyboard too
+
+## 1.2.25 - 2026-07-01
+
+- Memory Info menu
+- FTP transfers no longer end short without a message
+- TD0 images: less stack used
+
+## 1.2.24 - 2026-06-26
+
+- GM.DLS wavetable MIDI synth with a sound bank from SD (RP2350)
+- ALF TV Game: any cartridge from the SD card (RP2350)
+- Selectable TR-DOS ROM: 5.03, 5.04TM, 5.05D or custom
+
+## 1.2.23 - 2026-06-20
+
+- Remote files, web archives and saved connections in the F5 browser (RP2350)
+- Tape auto-start on load; the tape and MB-02+ disks are remembered
+
+## 1.2.22 - 2026-06-16
+
+- FTP server for the SD card, web archives over HTTPS (RP2350)
+- TR-DOS auto-boot for images without a boot file (RP2350)
+- ATAPI CD-ROM images (RP2350)
+
+## 1.2.21 - 2026-06-12
+
+- ZiFi network interface on an ESP-01S, FTP / SFTP / SSH client, clock with network time (RP2350)
+- HDMI audio at 48 kHz (RP2350)
+- Analog triggers of gamepads, stereo Covox
+
+## 1.2.20 - 2026-06-08
+
+- SounDrive
+- IDE and SD card indicators, SD and PSRAM speed test
+- HDMI signal better balanced
+
+## 1.2.19 - 2026-06-04
+
+- Scanlines with five brightness levels
+- More reliable PSRAM detection
+- TR-DOS joystick conflict on port #1F fixed
+
+## 1.2.18 - 2026-05-18
+
+- Profi 1024K with CP/M, DS80 512x240 video and IDE disks (RP2350)
+- TD0 (Teledisk) images
+- On-screen indicators of hardware activity, volume boost
+- General Sound clock setting
+- Gigascreen Off / On / Auto frees its memory when off (RP2350)
+- 720x576@60Hz video mode removed: it did not work
+
+## Earlier releases
+
+| Version | Date | Title |
+|---|---|---|
+| 1.2.17 | 2026-05-14 | Bug-fix + HID VID:PID = 0810:0001 support |
+| 1.2.K | 2025-12-25 | Bug-fix |
+| 1.2.J | 2025-11-08 | Gigascreen / Murmuzavr / bug-fix |
+| 1.2.G | 2025-10-02 | Updated wd1793 driver / autodetections / HW TS |
+| 1.2.C | 2025-05-22 | Bug-fix, WASD/PO->WASD/KL |
+| 1.2.B | 2025-05-17 | Butter PSRAM / PiZero / PICO-PC / USB-kbd bug-fix |
+| 1.2.9 | 2025-03-26 | Sound redesigned |
+| 1.2.7 | 2025-01-29 | Bug-fix, overclocking |
+| 1.2.6 | 2025-01-06 | TV-soft out |
+| 1.2.5 | 2024-12-29 | USB HID kbd, joystick, mouse |
+| 1.2.4 | 2024-12-26 | TFT+i2s |
+
+Older ones: [Releases](https://github.com/DnCraptor/pico-spec/releases).

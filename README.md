@@ -131,7 +131,34 @@ Machine → Quorum. Clones with a disk board of their own; not checked on hardwa
 
 ## Installing
 
-You can flash the binaries directly to the board: [Releases](https://github.com/DnCraptor/pico-spec/releases)
+You can flash the binaries directly to the board: [Releases](https://github.com/DnCraptor/pico-spec/releases). What changed: [CHANGELOG.md](CHANGELOG.md).
+
+## Builds
+
+File name: `<board><chip>-spec-<video>[-PCM5122]-<version>.uf2`, for example `m2p2-spec-VGA-HDMI-1.2.31.uf2`.
+
+| Prefix | Board | Chip | Video |
+|---|---|---|---|
+| `m1p1`, `m1p2` | Murmulator 1.x (also Murmulator Ultimate 2.x) | RP2040, RP2350 | VGA-HDMI, TV-SOFT, ST7789, ILI9341 |
+| `m2p1`, `m2p2` | Murmulator 2.0 | RP2040, RP2350 | VGA-HDMI, TV-SOFT, ST7789, ILI9341 |
+| `PCp1`, `PCp2` | Olimex RP2040-PICO-PC | RP2040, RP2350 | VGA-HDMI |
+| `DVp1`, `DVp2` | Pimoroni Pico DV Demo Base | RP2040, RP2350 | VGA-HDMI |
+| `z0p1` | Waveshare RP2040-PiZero | RP2040 | VGA-HDMI |
+| `z0p2` | Waveshare RP2350-PiZero | RP2350B | VGA-HDMI |
+| `z0p2` + `-PCM5122` | the same with the PCM5122 audio board; PS/2 keyboard on GPIO 14/15 instead of 2/3 | RP2350B | VGA-HDMI |
+
+- VGA-HDMI: VGA or HDMI, detected at start. TV-SOFT: composite video. ST7789, ILI9341: small TFT displays
+- Sound: PWM or an I2S DAC (PC5102A type), detected at start; override in Audio → Audio Driver
+- Settings are kept per version: a new version starts with the defaults, or with your own ones after "Save as Default"
+
+## TODO
+
+| What | Why | Where |
+|---|---|---|
+| Timex 512-pixel mode is shown as 256 pixels ([issue 58](https://github.com/DnCraptor/pico-spec/issues/58)) | each pair of pixels is merged into one | `src/Video.cpp:2789` |
+| RP2350-PiZero: the picture disappears on some HDMI monitors ([issue 26](https://github.com/DnCraptor/pico-spec/issues/26)) | cause not found, reported on 1.2.J | `CMakeLists.txt:99` (clock) |
+| Hardware TV output (`-DTV=ON`) is not released | never tried on Murmulator 2; the pin now comes from the board | `drivers/tv/tv.h:8` |
+| Compiler warnings are switched off | about a thousand, mostly unused variables and signed comparisons; the dangerous ones are fixed | `CMakeLists.txt:427` |
 
 ## Keyboard functions
 
@@ -226,9 +253,9 @@ The MIDI TX pin is configured per board in `CMakeLists.txt` via `MIDI_TX_PIN`. D
 | Board | MIDI_TX_PIN |
 |-------|-------------|
 | Murmulator | 22 |
-| Waveshare PiZero | 26 |
+| Waveshare RP2350-PiZero | 22 |
 | Pimoroni Pico DV | 20 |
-| Olimex RP2040-PICO-PC | 22 |
+| Olimex RP2040-PICO-PC | 26 |
 
 **Note:** On Murmulator boards (GPIO 22) and Pico DV (GPIO 20), MIDI TX and real tape input share the same pin. When MIDI is enabled, real tape loading is disabled. Disable MIDI in the menu to use real tape input.
 
@@ -268,8 +295,8 @@ Wiring is just **4 wires** (TX, RX, GND, 3V3 — TX/RX crossover; EN/RST/GPIO0/G
 
 ## How to build
 ### Windows 10+
- - Install VSCode [pico-setup-windows-x64-standalone.exe](https://github.com/raspberrypi/pico-setup-windows/releases) it will tune up environment and install default SDK 1.5.1;
- - In VSCode install [Raspberry Pi Pico](https://t.me/ZX_MURMULATOR/42804/194110) plugin, to make other SDK versions available and auto-load;
+ - Install VSCode [pico-setup-windows-x64-standalone.exe](https://github.com/raspberrypi/pico-setup-windows/releases) it will tune up environment;
+ - In VSCode install [Raspberry Pi Pico](https://t.me/ZX_MURMULATOR/42804/194110) plugin, to get SDK 2.3.0, which the project needs;
  - Import this project, and agree on all requests from the plugin (it may be required to wait some times on these steps);
  - Tune up build to be [Pico/Release](https://t.me/ZX_MURMULATOR/42804/214274)
  - Set required variables in your local copy of [CMakeLists.txt](https://github.com/DnCraptor/pico-spec/blob/main/CMakeLists.txt)
@@ -277,7 +304,7 @@ Wiring is just **4 wires** (TX, RX, GND, 3V3 — TX/RX crossover; EN/RST/GPIO0/G
  - Build.
 ### Linux
  - Install dependencies: build-essential, gcc-arm-none-eabi
- - Clone pico-sdk from [its repository](https://github.com/raspberrypi/pico-sdk) into directory near this project.
+ - Clone pico-sdk from [its repository](https://github.com/raspberrypi/pico-sdk) into directory near this project (version 2.3.0).
 `git clone --recursive https://github.com/raspberrypi/pico-sdk`
 Your filesystem tree must be look like:
 ```
@@ -294,19 +321,19 @@ Your filesystem tree must be look like:
 
 | Option | Description |
 |--------|-------------|
-| `-DMURM=ON` | Build for Murmulator 1.x |
-| `-DMURM2=ON` | Build for Murmulator 2.0 (default) |
-| `-DPICO_PC=ON` | Build for Olimex RP2040-PICO-PC |
-| `-DPICO_DV=ON` | Build for Pimoroni Pico DV Demo Base |
+| `-DMURM=ON` | Build for Murmulator 1.x with RP2040; add `-DMURM_P2=ON` for RP2350 |
+| `-DMURM2=ON` | Build for Murmulator 2.0 with RP2040; add `-DMURM2_P2=ON` for RP2350 (both together are the default) |
+| `-DPICO_PC=ON` | Build for Olimex RP2040-PICO-PC with RP2350; add `-DPICO_PC_P1=ON` for RP2040 |
+| `-DPICO_DV=ON` | Build for Pimoroni Pico DV Demo Base with RP2350; add `-DPICO_DV_P1=ON` for RP2040 |
 | `-DZERO=ON` | Build for Waveshare RP2040-PiZero |
-| `-DZERO2=ON` | Build for Waveshare RP2350-PiZero |
+| `-DZERO2=ON` | Build for Waveshare RP2350-PiZero; add `-DPCM5122=ON` for the PCM5122 audio board |
 | `-DVGA_HDMI=ON` | VGA/HDMI output (default) |
 | `-DSOFTTV=ON` | Software composite TV output |
 | `-DTV=ON` | Hardware composite TV output |
-| `-DTFT=ON` | TFT display output |
-| `-DILI9341=ON` | ILI9341 TFT display output |
+| `-DTFT=ON` | TFT display output, ST7789 |
+| `-DTFT=ON -DILI9341=ON` | TFT display output, ILI9341 |
 | `-DPICO_PC_DBG_UART=ON` | PICO_PC: enable UART0 on DBG1 header (GP0=TX, GP1=RX) for Debug Probe. Auto-remaps PS/2 keyboard to GP10/GP11 to free the pins. |
-| `-DTFT_ST7789=ON` | ST7789 TFT display variant |
+| `-DTFT=ON -DTFT_INV=ON` | ST7789V TFT display with inverted colours |
 
 #### Multi-target build script
 
@@ -316,7 +343,7 @@ To build firmware for all supported boards and display variants at once, use the
 ./build_all.sh [--clean] [-j JOBS_PER_BUILD] [-p MAX_PARALLEL] [TARGETS...]
 ```
 
-- Targets: `MURM_P1 MURM_P2 MURM2_P1 MURM2_P2 PICO_PC PICO_DV ZERO ZERO2` (default: all)
+- Targets: `MURM_P1 MURM_P2 MURM2_P1 MURM2_P2 PICO_PC_P1 PICO_PC PICO_DV_P1 PICO_DV ZERO ZERO2 ZERO2_PCM5122` (default: all, 23 files)
 - `--clean` — wipe build dirs first (default: incremental rebuild)
 - `-j` — threads per target build (default: `nproc / MAX_PARALLEL`)
 - `-p` — max number of targets built concurrently (default: 3)
