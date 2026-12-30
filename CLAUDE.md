@@ -741,7 +741,9 @@ access before it (the other half of the cache line, the instruction word just fe
 other core fetched), so the core faults on a garbage pointer. With core1 kept out of the flash core0
 does it alone, mostly in the same place (`time_reached`, 1003daa6). The flash itself reads clean at
 clk/4 and clk/6: it is the XIP cache path that does not hold 378 MHz on this chip, not the flash clock.
-`-DCPU_MHZ=252` is the answer being tested. `hdmi.c` / `vga.c` are built with
+`-DCPU_MHZ=252` cures it (hw-confirmed: picture on a monitor, F1, no
+fault; an HDMI capture device still shows nothing, cause unknown: in picoem the frame is exactly 800x525
+with 96/48/16 and 10/2/33 blanking and legal TMDS codes). `hdmi.c` / `vga.c` are built with
 `-fno-tree-loop-distribute-patterns`, or GCC puts `memset` into the line interrupt.
 
 ## Tools

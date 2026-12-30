@@ -4,7 +4,7 @@ Versions without "release" were built from `main` only. "RP2350" marks what the 
 
 ## 1.2.35 - 2026-12-30
 
-- CMake option `-DCPU_MHZ=252` builds the RP2040 boards for 252 MHz. A Murmulator 2 whose RP2040 gets wrong words from the flash cache at 378 MHz hangs or restarts in a loop (252 MHz is not confirmed on the board yet)
+- CMake option `-DCPU_MHZ=252` builds the RP2040 boards for 252 MHz. A Murmulator 2 whose RP2040 gets wrong words from the flash cache at 378 MHz hangs or restarts in a loop (at 252 MHz that board runs, checked on it)
 
 ## 1.2.34 - 2026-12-30
 
