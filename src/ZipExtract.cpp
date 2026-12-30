@@ -20,6 +20,7 @@ using namespace std;
 #include "OSDMain.h"
 #include "Config.h"
 #include "ESPectrum.h"
+#include "Tape.h"
 #include "messages.h"
 #include "Debug.h"
 
@@ -36,6 +37,27 @@ const char* ZipExtract::TEMP_FILE = "/tmp/.zip_extract";
 // Static FIL to avoid ~560 bytes on stack (FIL contains 512-byte sector buffer)
 static FIL s_zipFile;
 static FIL s_outFile;
+
+// Every extraction reuses one fixed temp name per extension, so the image a previous
+// launch still holds open is the file the next one unlinks and rewrites. FatFs allows
+// that (FF_FS_LOCK == 0), but the stale FIL's f_close may rewrite the recycled directory
+// entry: the new image then mounts the OLD clusters. So cleanup() leaves an open image
+// alone, and its owner is released right before the unlink/rename.
+static bool tempPathBusy(const char* path) {
+    for (int u = 0; u < 4; u++)
+        if (ESPectrum::fdd.disk[u] && ESPectrum::fdd.disk[u]->fname == path) return true;
+    return Tape::tapeFileType != TAPE_FTYPE_EMPTY
+        && FileUtils::TAP_Path + Tape::tapeFileName == path;
+}
+
+static void releaseTempOwners(const char* path) {
+    for (int u = 0; u < 4; u++)
+        if (ESPectrum::fdd.disk[u] && ESPectrum::fdd.disk[u]->fname == path)
+            wdDiskEject(&ESPectrum::fdd, u);
+    if (Tape::tapeFileType != TAPE_FTYPE_EMPTY
+        && FileUtils::TAP_Path + Tape::tapeFileName == path)
+        Tape::Init();   // closes the tape file
+}
 
 static bool hasMatchingExt(const char* filename, uint8_t fileType) {
     const char* dot = strrchr(filename, '.');
@@ -214,6 +236,7 @@ string ZipExtract::extract(const string& zipPath, uint8_t fileType) {
     // reused clusters when we overwrite the file. loadAlfCart re-mounts right after.
     if (AlfCart::active() && AlfCart::path() == finalPath) AlfCart::unmount();
 #endif
+    releaseTempOwners(finalPath.c_str());
     f_unlink(finalPath.c_str());
     f_rename(TEMP_FILE, finalPath.c_str());
     return finalPath;
@@ -672,7 +695,7 @@ void ZipExtract::cleanup() {
     for (int i = 0; exts[i]; i++) {
         char path[32];
         snprintf(path, sizeof(path), "%s%s", TEMP_FILE, exts[i]);
-        f_unlink(path);
+        if (!tempPathBusy(path)) f_unlink(path);
     }
 }
 

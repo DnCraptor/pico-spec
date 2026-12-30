@@ -4908,80 +4908,20 @@ void Z80::decodeDDFD(RegisterPair& regIXY) {
             Z80Ops::addressOnBus(getPairIR().word, 2);
             regIXY.word--;
 
-            if (REG_PC == 0x04d4) { // Save trap
-
-                static bool SaveFileExists;
-
-                if (REG_HL == 0x1F80) {
-                    SaveFileExists = (Tape::tapeFileType == TAPE_FTYPE_TAP);
-                    if (!SaveFileExists)
-                        OSD::osdCenteredMsg(OSD_TAPE_SELECT_ERR[Config::lang], LEVEL_WARN);
-                }
-
-                if (SaveFileExists) {
-                    regA = REG_HL == 0x1F80 ? 0x00 : 0xFF;
-                    regIXY.word++;
-                    REG_DE--;
-                    Tape::Save();
+            // Save trap: SA-BYTES (48K ROM), flag already in A'. HL is the leader length the
+            // ROM has just loaded; any other value means some other code runs at this address.
+            if (REG_PC == 0x04d4 && (REG_HL == 0x1F80 || REG_HL == 0x0C98)) {
+                const uint8_t a = regA;
+                regA = REG_Ax;
+                regIXY.word++;
+                REG_DE--;
+                if (Tape::Save()) {
                     REG_PC = 0x555;
+                } else {            // no card / no file: the ROM saves as sound
+                    regA = a;
+                    regIXY.word--;
+                    REG_DE++;
                 }
-
-                // static uint8_t SaveRes;
-
-                // if (REG_HL == 0x1F80) {
-
-                //     // printf("Saving header!\n");
-
-                //     regIXY.word++;
-
-                //     // remove .tap output file if exists
-
-                //     // Get save name
-                //     string name;
-                //     uint16_t header_data = REG_IX;
-                //     for (int i=0; i < 10; i++)
-                //         name += MemESP::ramCurrent[header_data++ >> 14][header_data & 0x3fff];
-                //     rtrim(name);
-
-                //     SaveRes = DLG_YES;
-
-                //     struct stat stat_buf;
-
-                //     printf("Tapesavename: %s\n",Tape::tapeSaveName.c_str());
-                //     if ( Tape::tapeSaveName == "" || Tape::tapeSaveName == "none" || !FileUtils::hasTAPextension(Tape::tapeSaveName) || stat(Tape::tapeSaveName.c_str(), &stat_buf) ) {
-                //         OSD::osdCenteredMsg(OSD_TAPE_SELECT_ERR[Config::lang], LEVEL_WARN);
-                //         SaveRes = DLG_NO;
-                //     } else {
-                //         REG_DE--;
-                //         regA = 0x00;
-
-                //         Tape::Save();
-
-                //         REG_PC = 0x555;
-                //     }
-
-                // } else {
-
-                //     // printf("Saving data!\n");
-
-                //     // Call Save function
-
-                //     // printf("Saving %s block.\n",Tape::tapeSaveName.c_str());
-
-                //     if (SaveRes == DLG_YES) {
-
-                //         REG_DE--;
-                //         regIXY.word++;
-                //         regA = 0xFF;
-
-                //         Tape::Save();
-
-                //         REG_PC = 0x555;
-
-                //     }
-
-                // }
-
             }
 
             break;

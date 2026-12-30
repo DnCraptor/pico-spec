@@ -121,6 +121,9 @@ static const char *OSD_COBMECT_OFF[2] = { OSD_COBMECT_OFF_EN,OSD_COBMECT_OFF_ES 
 #define OSD_TAPE_FLASHLOAD "Fast loading tape file"
 #define OSD_TAPE_LOAD_ERR "ERROR Loading tape file"
 #define OSD_TAPE_SAVE_ERR "ERROR Saving tape file"
+#define OSD_TAPE_SAVED_EN "Saving to /saved.tap"
+#define OSD_TAPE_SAVED_ES "Guardando en /saved.tap"
+static const char *OSD_TAPE_SAVED[2] = { OSD_TAPE_SAVED_EN, OSD_TAPE_SAVED_ES };
 #define OSD_BETADISK_LOAD_ERR "ERROR Loading Disk file"
 
 #define POKE_ERR_ADDR1_EN "Address should be between 0000 and FFFF"
@@ -371,7 +374,8 @@ static const char *MENU_SNA[2] = { MENU_SNA_EN, MENU_SNA_ES };
 	"Real sound-in\t>\n"\
 	"Fast tape load\t>\n"\
 	"R.G. ROM timings\t>\n"\
-	"Auto-start\t>\n"
+	"Auto-start\t>\n"\
+	"Eject tape\n"
 #define MENU_TAPE_ES \
     "Casete\n"\
     "Elegir (TAP)\t{HK_LOAD_ANY}>\n"\
@@ -381,7 +385,8 @@ static const char *MENU_SNA[2] = { MENU_SNA_EN, MENU_SNA_ES };
 	"Modo de sonido real\t>\n"\
 	"Carga rapida cinta\t>\n"\
 	"Timings ROM R.G.\t>\n"\
-	"Auto-inicio\t>\n"
+	"Auto-inicio\t>\n"\
+	"Expulsar cinta\n"
 static const char *MENU_TAPE[2] = { MENU_TAPE_EN, MENU_TAPE_ES };
 #define MENU_TAPE_NO_SD_EN \
     "Tape menu\n"\
@@ -391,7 +396,8 @@ static const char *MENU_TAPE[2] = { MENU_TAPE_EN, MENU_TAPE_ES };
 	"Real sound-in\t>\n"\
 	"Fast tape load\t>\n"\
 	"R.G. ROM timings\t>\n"\
-	"Auto-start\t>\n"
+	"Auto-start\t>\n"\
+	"Eject tape\n"
 #define MENU_TAPE_NO_SD_ES \
     "Casete\n"\
     "Play/Stop\t{HK_TAPE_PLAY}\n"\
@@ -400,7 +406,8 @@ static const char *MENU_TAPE[2] = { MENU_TAPE_EN, MENU_TAPE_ES };
 	"Modo de sonido real\t>\n"\
 	"Carga rapida cinta\t>\n"\
 	"Timings ROM R.G.\t>\n"\
-	"Auto-inicio\t>\n"
+	"Auto-inicio\t>\n"\
+	"Expulsar cinta\n"
 static const char *MENU_TAPE_NO_SD[2] = { MENU_TAPE_NO_SD_EN, MENU_TAPE_NO_SD_ES };
 
 static const char *MENU_TAPEPLAYER[2] = { "Player mode\n", "Modo reproductor\n" };

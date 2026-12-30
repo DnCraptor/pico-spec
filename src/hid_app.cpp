@@ -28,6 +28,8 @@
 #include "Debug.h"
 #include "Config.h"
 #include "ESPectrum.h"
+#include "HidMouseLayout.h"
+#include "HidPadLayout.h"
 #include "hid_rip.h"
 
 //--------------------------------------------------------------------+
@@ -227,6 +229,24 @@ void process_kbd_report(
 
 static void process_mouse_report(hid_mouse_report_t const * report, uint16_t len);
 static void kbd_detach(void);
+// Mouse wheel and generic pads, decoded by the report descriptor (definitions below).
+static bool mouse_layout_parse(uint8_t instance, uint8_t const* desc, uint16_t desc_len);
+static bool mouse_layout_feed (uint8_t instance, uint8_t const* report, uint16_t len);
+static void mouse_layout_clear(uint8_t instance);
+static bool mouse_layout_ready(uint8_t instance);
+static uint16_t mouse_layout_foreign[CFG_TUH_HID];   // reports on a parsed mouse that are not its own
+struct PadPrev { bool u, d, l, r; uint32_t b; };
+// Generic pads, parsed at mount (itf_protocol NONE). A small pool, not one per HID
+// instance: a layout is ~60 bytes and there are 8 instances, but never 8 such pads.
+#if PICO_RP2040
+#define PAD_SLOTS 2
+#else
+#define PAD_SLOTS 4
+#endif
+struct PadSlot { HidPad::Layout l; PadPrev prev; uint8_t instance; };   // free while !l.use
+static PadSlot pad_slot[PAD_SLOTS];
+static void pad_layout_clear(uint8_t instance);
+static void pad_layout_parse(uint8_t instance, uint8_t const* desc, uint16_t desc_len);
 static void process_generic_report(uint8_t dev_addr, uint8_t instance, uint8_t const* report, uint16_t len);
 static void process_hid_gamepad(uint8_t const* report, uint16_t len);
 static void process_ds4_gamepad(uint8_t instance, uint8_t const* report, uint16_t len);
@@ -301,6 +321,25 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_re
     }
   }
 
+  // Mice: the wheel lives only in the device's own report, so parse the descriptor and —
+  // when it really describes a wheel mouse — leave boot protocol behind for this interface.
+  // A device we cannot parse keeps the boot protocol it has.
+  if (itf_protocol == HID_ITF_PROTOCOL_MOUSE || itf_protocol == HID_ITF_PROTOCOL_NONE) {
+    if (!is_gp_0810_0001(vid, pid) && mouse_layout_parse(instance, desc_report, desc_len)
+        && itf_protocol == HID_ITF_PROTOCOL_MOUSE) {
+      tuh_hid_set_protocol(dev_addr, instance, HID_PROTOCOL_REPORT);
+      // Asynchronous: boot-format reports keep arriving until it completes, and the
+      // decoder refuses those by length so they take the boot path.
+    }
+  } else {
+    mouse_layout_clear(instance);
+  }
+  if (instance < CFG_TUH_HID) {
+    pad_layout_clear(instance);
+    if (itf_protocol == HID_ITF_PROTOCOL_NONE)
+      pad_layout_parse(instance, desc_report, desc_len);
+  }
+
   // 0810:0001 announces boot kbd/mouse protocol but is a gamepad dongle.
   // TinyUSB sends SET_PROTOCOL(BOOT) which makes the dongle go silent.
   // Switch to report protocol so it starts sending HID reports.
@@ -326,6 +365,8 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
   printf("HID device address = %d, instance = %d is unmounted\r\n", dev_addr, instance);
   if (instance < CFG_TUH_HID) {
     hid_snap[instance].mounted = false;
+    mouse_layout_clear(instance);   // the slot is reused by whatever plugs in next
+    pad_layout_clear(instance);     // releases whatever the pad held
   }
   // Harmless for any other interface: a keyboard still held is reported again.
   kbd_detach();
@@ -405,6 +446,32 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t cons
   f_write(&f, tmp, strlen(tmp), &bw);
   f_close(&f);
 */
+  // A mouse whose descriptor we parsed: decode by that layout, which is the only
+  // path that carries the wheel.
+  if (mouse_layout_ready(instance)) {
+    if (mouse_layout_feed(instance, report, len)) {
+      hid_snap_set_handler(instance, HID_HANDLER_MOUSE);
+      if (!tuh_hid_receive_report(dev_addr, instance))
+        printf("Error: cannot request to receive report\r\n");
+      return;
+    }
+    // Not a report this layout describes. On a BOOT-mouse interface — the only kind
+    // we switch to report protocol — a short report is still the boot report (the
+    // SET_PROTOCOL is asynchronous, so a few arrive after it) and takes the boot path
+    // below; anything longer is another report id on the same endpoint and must NOT
+    // reach the boot cast, whose first byte would be that report id read as the
+    // button mask (id 1 = a left button held down for ever, X/Y from the wrong
+    // bytes). An itf_protocol NONE interface is left alone entirely: there the other
+    // report ids are the device's keyboard and consumer keys, and process_generic_report
+    // below is what has always dispatched them.
+    if (itf_protocol == HID_ITF_PROTOCOL_MOUSE && len > 4) {
+      if (instance < CFG_TUH_HID) mouse_layout_foreign[instance]++;
+      if (!tuh_hid_receive_report(dev_addr, instance))
+        printf("Error: cannot request to receive report\r\n");
+      return;
+    }
+  }
+
   switch (itf_protocol)
   {
     case HID_ITF_PROTOCOL_KEYBOARD:
@@ -490,23 +557,74 @@ void cursor_movement(int8_t x, int8_t y, int8_t wheel)
 
 #include "ESPectrum.h"
 
-static void process_mouse_report(hid_mouse_report_t const * report, uint16_t len)
+// One place where a decoded mouse report reaches the emulated machine, whatever shape
+// it arrived in (boot layout, or the descriptor-parsed one). dx/dy are raw HID counts
+// (right / DOWN positive), wheel is notches (up positive).
+static void mouse_apply(bool bl, bool br, bool bm, int32_t dx, int32_t dy, int32_t wheel)
 {
     ESPectrum::mouseSeen = true;
-    ESPectrum::mouseButtonL = report->buttons & MOUSE_BUTTON_LEFT;
-    ESPectrum::mouseButtonR = report->buttons & MOUSE_BUTTON_RIGHT;
-    ESPectrum::mouseButtonM = report->buttons & MOUSE_BUTTON_MIDDLE;
-    ESPectrum::mouseX += report->x >> 2;
-    ESPectrum::mouseY -= report->y >> 2; // TODO: DPI
-    // Kempston wheel-mouse: #FADF bits 4-7 are a free-running notch counter.
-    // 3-byte boot-protocol reports (buttons/x/y) have NO wheel field — reading
-    // report->wheel there picks up garbage past the report → phantom scrolls.
-    if (len >= 4) ESPectrum::mouseWheel += (int8_t)report->wheel;
+    ESPectrum::mouseButtonL = bl;
+    ESPectrum::mouseButtonR = br;
+    ESPectrum::mouseButtonM = bm;
+    // A quarter of the HID counts, the remainder carried over: a plain >> 2 lost every
+    // slow move to the right / up and turned every one to the left / down into a full step.
+    static int32_t fx = 0, fy = 0;
+    fx += dx;
+    fy += dy;
+    ESPectrum::mouseX += fx >> 2;
+    ESPectrum::mouseY -= fy >> 2;
+    fx &= 3;
+    fy &= 3;
+    // Kempston wheel mouse: #FADF bits 4-7 are a free-running notch counter.
+    ESPectrum::mouseWheel += (uint8_t)wheel;
     // Serial (COM) mouse packets consume deltas from these accumulators.
     // HID y is down-positive, which matches the Microsoft Mouse convention
     // (the FPGA negates PS/2 y for the same reason: MS_Y => -ms_delta_y).
-    ESPectrum::mouseDX += report->x;
-    ESPectrum::mouseDY += report->y;
+    ESPectrum::mouseDX += dx;
+    ESPectrum::mouseDY += dy;
+}
+
+//--------------------------------------------------------------------+
+// Mouse wheel: report protocol, per instance
+//--------------------------------------------------------------------+
+// The descriptor parser and the report decoder live in src/HidMouseLayout.h
+// (host-tested by tools/hid_mouse_layout_test.cpp); this is only the per-instance
+// plumbing. READ THAT HEADER before touching any of it — it says why a boot-protocol
+// mouse has no wheel at all, and why a device we fail to parse has to keep the boot
+// path it already works on.
+static HidMouse::Layout mouse_layout[CFG_TUH_HID];
+
+static void mouse_layout_clear(uint8_t instance) {
+    if (instance < CFG_TUH_HID) {
+        mouse_layout[instance] = HidMouse::Layout{};
+        mouse_layout_foreign[instance] = 0;
+    }
+}
+static bool mouse_layout_ready(uint8_t instance) {
+    return instance < CFG_TUH_HID && mouse_layout[instance].use;
+}
+static bool mouse_layout_parse(uint8_t instance, uint8_t const* desc, uint16_t desc_len) {
+    if (instance >= CFG_TUH_HID) return false;
+    mouse_layout_clear(instance);
+    return HidMouse::parse(mouse_layout[instance], desc, desc_len, HID_SNAP_REPORT_BYTES);
+}
+static bool mouse_layout_feed(uint8_t instance, uint8_t const* report, uint16_t len) {
+    if (!mouse_layout_ready(instance)) return false;
+    HidMouse::Report r;
+    if (!HidMouse::decode(mouse_layout[instance], report, len, r)) return false;
+    mouse_apply(r.bl, r.br, r.bm, r.dx, r.dy, r.wheel);
+    return true;
+}
+
+static void process_mouse_report(hid_mouse_report_t const * report, uint16_t len)
+{
+    // 3-byte boot-protocol reports (buttons/x/y) have NO wheel field — reading
+    // report->wheel there picks up garbage past the report → phantom scrolls.
+    mouse_apply(report->buttons & MOUSE_BUTTON_LEFT,
+                report->buttons & MOUSE_BUTTON_RIGHT,
+                report->buttons & MOUSE_BUTTON_MIDDLE,
+                report->x, report->y,
+                len >= 4 ? (int8_t)report->wheel : 0);
   /**
 
   //------------- button state  -------------//
@@ -1288,6 +1406,99 @@ static void process_consumer_report(uint8_t const* report, uint16_t len)
 //--------------------------------------------------------------------+
 // Generic Report
 //--------------------------------------------------------------------+
+// A generic pad: 4 directions + up to 32 buttons, numbered as the device's HID
+// Button page (0 = Button 1). Mapped like the cheap USB pads: button 1 fire,
+// 2 alt-fire, 3/4 X/Y, 5/6 L/R, 7/8 L2/R2, 9 Select, 10 Start. Shared by the
+// Bluetooth pads and the USB pads decoded by their descriptor (HidPadLayout.h);
+// each caller keeps its own previous state so two pads do not release each other.
+static void pad_apply(PadPrev& p, bool up, bool down, bool left, bool right, uint32_t buttons)
+{
+    const bool sj = Config::secondJoy != 1;
+    if (up != p.u)    { joyPushData(fabgl::VirtualKey::VK_MENU_UP, up);       if (sj) joyPushData(fabgl::VirtualKey::VK_DPAD_UP, up); }
+    if (down != p.d)  { joyPushData(fabgl::VirtualKey::VK_MENU_DOWN, down);   if (sj) joyPushData(fabgl::VirtualKey::VK_DPAD_DOWN, down); }
+    if (left != p.l)  { joyPushData(fabgl::VirtualKey::VK_MENU_LEFT, left);   if (sj) joyPushData(fabgl::VirtualKey::VK_DPAD_LEFT, left); }
+    if (right != p.r) { joyPushData(fabgl::VirtualKey::VK_MENU_RIGHT, right); if (sj) joyPushData(fabgl::VirtualKey::VK_DPAD_RIGHT, right); }
+    p.u = up; p.d = down; p.l = left; p.r = right;
+    const uint32_t ch = buttons ^ p.b;
+    p.b = buttons;
+    if (!ch) return;
+    auto bit = [&](int n) { return (buttons >> n) & 1u; };
+    auto changed = [&](int n) { return (ch >> n) & 1u; };
+    if (changed(0)) { joyPushData(fabgl::VirtualKey::VK_MENU_ENTER, bit(0)); if (sj) joyPushData(fabgl::VirtualKey::VK_DPAD_FIRE, bit(0)); }
+    if (changed(1) && sj) joyPushData(fabgl::VirtualKey::VK_DPAD_ALTFIRE, bit(1));
+    if (changed(2)) kbdPushData(fabgl::VirtualKey::VK_JOY_X,  bit(2));
+    if (changed(3)) kbdPushData(fabgl::VirtualKey::VK_JOY_Y,  bit(3));
+    if (changed(4)) kbdPushData(fabgl::VirtualKey::VK_JOY_Z,  bit(4));
+    if (changed(5)) kbdPushData(fabgl::VirtualKey::VK_JOY_C,  bit(5));
+    if (changed(6)) kbdPushData(fabgl::VirtualKey::VK_JOY_L2, bit(6));
+    if (changed(7)) kbdPushData(fabgl::VirtualKey::VK_JOY_R2, bit(7));
+    if (changed(8)) { joyPushData(fabgl::VirtualKey::VK_MENU_BS, bit(8));   if (sj) joyPushData(fabgl::VirtualKey::VK_DPAD_SELECT, bit(8)); }
+    if (changed(9)) { joyPushData(fabgl::VirtualKey::VK_MENU_HOME, bit(9)); if (sj) joyPushData(fabgl::VirtualKey::VK_DPAD_START, bit(9)); }
+}
+
+static PadSlot* pad_slot_of(uint8_t instance)
+{
+    for (auto& s : pad_slot)
+        if (s.l.use && s.instance == instance) return &s;
+    return nullptr;
+}
+
+static void pad_layout_clear(uint8_t instance)
+{
+    PadSlot* s = pad_slot_of(instance);
+    if (!s) return;
+    pad_apply(s->prev, false, false, false, false, 0);
+    *s = PadSlot{};
+}
+
+static void pad_layout_parse(uint8_t instance, uint8_t const* desc, uint16_t desc_len)
+{
+    for (auto& s : pad_slot) {
+        if (s.l.use) continue;
+        s.prev = PadPrev{};
+        s.instance = instance;
+        HidPad::parse(s.l, desc, desc_len, HID_SNAP_REPORT_BYTES);
+        return;
+    }
+}
+
+// USB generic pad through its parsed descriptor. False = no layout or not its report
+// (the caller then keeps the old fixed-layout decoder). The DragonRise / SNES-style
+// families keep that decoder: their fire-button choice (B = button 3) is hw-proven
+// and the descriptor numbering would move fire to button 1.
+static bool pad_layout_feed(uint8_t instance, uint8_t const* report, uint16_t len)
+{
+    PadSlot* s = pad_slot_of(instance);
+    if (!s) return false;
+    const uint16_t vid = hid_info[instance].vid;
+    if (vid == 0x081F || vid == 0x0079) return false;
+    HidPad::Report r;
+    if (!HidPad::decode(s->l, report, len, r)) return false;
+    // Android-order pads (SDL gamecontrollerdb, every 20BC:5500 entry — Betop BFM,
+    // ShanWan, GameSir G3w): A b0, B b1, X b3, Y b4, LB b6, RB b7, LT b8, RT b9,
+    // Back b10, Start b11 (b2/b5 unused). Read in plain order their Back/Start did
+    // nothing and LT/RT acted as Select/Start (hw 2026-11-04).
+    if (vid == 0x20BC && hid_info[instance].pid == 0x5500) {
+        static const uint8_t src[10] = { 0, 1, 3, 4, 6, 7, 8, 9, 10, 11 };
+        uint32_t m = 0;
+        for (uint8_t i = 0; i < 10; i++) m |= ((r.buttons >> src[i]) & 1u) << i;
+        r.buttons = m;
+    }
+    pad_apply(s->prev, r.up, r.down, r.left, r.right, r.buttons);
+
+    uint16_t dec = 0;
+    if (r.up)    dec |= HID_DEC_UP;    if (r.down)  dec |= HID_DEC_DOWN;
+    if (r.left)  dec |= HID_DEC_LEFT;  if (r.right) dec |= HID_DEC_RIGHT;
+    const uint32_t b = r.buttons;
+    if (b & 0x001) dec |= HID_DEC_A;   if (b & 0x002) dec |= HID_DEC_B;
+    if (b & 0x004) dec |= HID_DEC_X;   if (b & 0x008) dec |= HID_DEC_Y;
+    if (b & 0x010) dec |= HID_DEC_L;   if (b & 0x020) dec |= HID_DEC_R;
+    if (b & 0x100) dec |= HID_DEC_SELECT;
+    if (b & 0x200) dec |= HID_DEC_START;
+    hid_snap_set_decoded(instance, HID_HANDLER_GENERIC_GAMEPAD, dec);
+    return true;
+}
+
 static void process_generic_report(uint8_t dev_addr, uint8_t instance, uint8_t const* report, uint16_t len)
 {
   (void) dev_addr;
@@ -1389,6 +1600,10 @@ static void process_generic_report(uint8_t dev_addr, uint8_t instance, uint8_t c
 
       case HID_USAGE_DESKTOP_GAMEPAD:
       case HID_USAGE_DESKTOP_JOYSTICK:
+        // The composite branch above stripped the report id; the layout wants it back.
+        if (rpt_info->report_id ? pad_layout_feed(instance, report - 1, (uint16_t)(len + 1))
+                                : pad_layout_feed(instance, report, len))
+          break;
         hid_snap_set_handler(instance, HID_HANDLER_GENERIC_GAMEPAD);
         process_hid_gamepad(report, len);
       break;

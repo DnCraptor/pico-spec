@@ -4195,7 +4195,12 @@ void SCLtoTRD(rvmwdDisk *d, unsigned char* track0) {
     f_lseek(d->Diskfile,8);
     f_read(d->Diskfile, &numberOfFiles,1,&br);
 
-    // printf("Number of files: %d\n",(int)numberOfFiles);
+    // TR-DOS holds at most 128 catalog entries; the header byte allows 255, and the loop
+    // below then writes up to 4080 bytes into a 2304-byte track 0.
+    if (numberOfFiles > 128) {
+        Debug::log("SCL: file count %u > 128, clamped (corrupt image?)", (unsigned)numberOfFiles);
+        numberOfFiles = 128;
+    }
 
     char diskNameArray[9]="SCL_DISK";
 

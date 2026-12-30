@@ -189,7 +189,6 @@ public:
     static FIL tape;
     static FIL cswBlock;    
     static string tapeFileName;
-    static string tapeSaveName;
     static int tapeFileType;
     static uint8_t tapeEarBit;
     static uint8_t tapeStatus;
@@ -217,7 +216,8 @@ public:
     static int JJFlashLoad(); // 0=not applicable, 1=in progress, 2=done
     static bool jjScreenAnimating; // true while JJ screen animation in progress
     static bool TapePortRead();
-    static void Save();
+    static void Eject();
+    static bool Save();          // the SA-BYTES trap: one block appended to /saved.tap
     static void FreeSymDefTable();
 
     static uint32_t CalcTapBlockPos(int block);

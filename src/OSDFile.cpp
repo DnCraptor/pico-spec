@@ -142,10 +142,12 @@ public:
         return res;
     }
     inline std::string get(size_t i) {
-        f_lseek(storage_file, rec_size * i);
-        UINT br;
+        // A short read must give an empty row, not whatever the stack last held.
+        UINT br = 0;
         char buf[rec_size];
-        f_read(storage_file, buf, rec_size, &br);
+        if (f_lseek(storage_file, rec_size * i) != FR_OK) return std::string();
+        if (f_read(storage_file, buf, rec_size, &br) != FR_OK || br < rec_size) return std::string();
+        buf[rec_size - 1] = '\0';
         return (buf);
     }
     inline std::string operator[](size_t i) {

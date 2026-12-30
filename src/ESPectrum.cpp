@@ -318,7 +318,7 @@ int32_t ESPectrum::mouseY = 0;
 bool ESPectrum::mouseButtonL = 0;
 bool ESPectrum::mouseButtonR = 0;
 bool ESPectrum::mouseButtonM = 0;
-uint8_t ESPectrum::mouseWheel = 0;
+uint8_t ESPectrum::mouseWheel = 0x0F;   // #FADF idles at 0xFF, see Ports::input
 bool ESPectrum::mouseSeen = false;
 int32_t ESPectrum::mouseDX = 0;
 int32_t ESPectrum::mouseDY = 0;
@@ -721,6 +721,31 @@ static void assign_ram(int i) {
   }
 }
 
+// Fill one 16 KB ZX RAM page with the power-on state of real DRAM.
+// A cold КР565РУ5/4164 array does not wake up zeroed: cells come up in a
+// topology-dependent stripe pattern — bytes alternate 0xFF/0x00 every 8 bytes,
+// with the phase inverting every 64 bytes. In the attribute file (32 bytes per
+// row) that reads as the classic checkerboard of 8x2-character black and
+// flashing-bright-white squares (attr 0x00 / 0xFF), visible until the ROM's
+// RAM test/CLS overwrites it; the bitmap area carries the same 0x00/0xFF
+// pattern, invisible under ink==paper attributes. A small fraction of cells
+// wakes in the opposite state — those are the lone coloured squares and pixel
+// specks a real screen shows. The deviations come from a fixed-seed xorshift
+// (seeded per page), so the whole power-on state is bit-identical on every
+// boot and every build — the property the memset(0) this replaces existed for
+// (halt2int's floating-bus verdict must not flip from build to build).
+static void powerOnDramFill(uint8_t *p, uint32_t page) {
+  uint32_t rnd = 0x9E3779B9u * (page + 1); // fixed per-page seed, deliberately no RNG
+  for (uint32_t a = 0; a < MEM_PG_SZ; ++a) {
+    uint8_t v = (((a >> 3) ^ (a >> 6)) & 1) ? 0x00 : 0xFF;
+    rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5;
+    // ~1/32 bytes carry defective cells; ANDing two draws keeps the flips
+    // sparse (mostly 1-3 bits per affected byte), like the real thing.
+    if ((rnd & 0x1F) == 0) v ^= (uint8_t)((rnd >> 8) & (rnd >> 16));
+    p[a] = v;
+  }
+}
+
 void ESPectrum::setup() {
   //=======================================================================================
   // INIT FILESYSTEM
@@ -936,7 +961,7 @@ void ESPectrum::setup() {
 #endif
     Debug::log("setup: no ext_ram: pages done, freeHeap=%u", getFreeHeap());
   }
-  // Initialise every SRAM/butter-backed ZX RAM page to a defined state (0).
+  // Initialise every SRAM/butter-backed ZX RAM page to a defined state.
   // Without this the emulated RAM starts with build-dependent garbage:
   //  - RP2350 pages 0-7 live in the .ram_128k linker section, declared (NOLOAD),
   //    so the C runtime never zeroes them.
@@ -944,17 +969,18 @@ void ESPectrum::setup() {
   // The leftover content is stable across power cycles for a given binary but
   // differs between builds (layout/boot writes change), which made halt2int's
   // floating-bus probe return a flaky Early/Unknown verdict that flipped from
-  // build to build with no source change.  A defined power-on state (matching a
-  // real machine after the ROM clears the screen) makes the result reproducible.
+  // build to build with no source change.  The DRAM wake-up pattern (powerOnDramFill)
+  // is as deterministic as zeros and shows the real machine's checkerboard until the ROM
+  // clears the screen.  F11 keeps the RAM contents, as on hardware.
   // PSRAM_SPI/SWAP pages are skipped (extended pages, not used by 48K; butter is
   // already cleared at boot).  Runs once at cold setup, before romset/snapshot load.
   for (size_t i = 0; i < MEM_PG_CNT; ++i) {
     if (MemESP::ram[i].memType() == mem_type_t::POINTER) {
       uint8_t *p = MemESP::ram[i].direct();
-      if (p && p >= (uint8_t *)0x11000000) memset(p, 0, MEM_PG_SZ);
+      if (p && p >= (uint8_t *)0x11000000) powerOnDramFill(p, i);
     }
   }
-  Debug::log("setup: ZX RAM pages zeroed, freeHeap=%u", getFreeHeap());
+  Debug::log("setup: ZX RAM pages filled, freeHeap=%u", getFreeHeap());
   // Load romset
   Debug::log("setup: requestMachine begin, freeHeap=%u", getFreeHeap());
   Debug::log2SD("setup: requestMachine begin arch=%s romSet=%s freeHeap=%u",
@@ -1349,6 +1375,7 @@ void ESPectrum::reset(uint8_t romInUse) {
   else if (Config::joystick == JOY_FULLER)
     Ports::port[0x7f] = 0xff; // Fuller
   Ports::portAFF7 = 0;
+  mouseWheel = 0x0F;   // #FADF idles at 0xFF again (software that takes the counter for buttons)
 #if !PICO_RP2040
   // If DS80 packed-pair HDMI mode was active before reset, disable it before
   // clearing DFFD — otherwise HDMI ISR keeps expanding bytes as pairs and the
@@ -1907,7 +1934,7 @@ IRAM_ATTR void ESPectrum::processKeyboard() {
         Ports::port[0x7f] = 0xff;
 
       if (Config::joystick == JOY_KEMPSTON) {
-        // Kempston 8-bit: 0=right,1=left,2=down,3=up,4=A/fire,5=B/altfire,6=X,7=Start.
+        // Kempston 8-bit: 0=right,1=left,2=down,3=up,4=A/fire,5=B/altfire,6=Select (or X),7=Start.
         // The 4 direction codes always drive their own bit. Extra buttons (A,B,C,X,Y,Z,L2,R2)
         // are aliased via joydef slots 6..13: joydef[slot] gives the target action which
         // is resolved to a Kempston bit by the switch below.
@@ -1915,18 +1942,21 @@ IRAM_ATTR void ESPectrum::processKeyboard() {
         for (int i = fabgl::VK_JOY_RIGHT; i <= fabgl::VK_JOY_UP; i++)
           if (Kbd->isVKDown((fabgl::VirtualKey)i))
             bitWrite(Ports::port[Config::kempstonPort], i - fabgl::VK_JOY_RIGHT, 1);
-        // extra buttons A,B,C,X,Y,Z,L2,R2 -> joydef slots 6..13
-        static const fabgl::VirtualKey extraRaw[8] = {
+        // Start, Select and the extra buttons A,B,C,X,Y,Z,L2,R2 -> joydef slots 4..13.
+        // Start/Select arrive from joyMap as VK_JOY_START / VK_JOY_MODE; Select used to
+        // be missing here, so whatever it was mapped to never reached the port.
+        static const fabgl::VirtualKey extraRaw[10] = {
+          fabgl::VK_JOY_START, fabgl::VK_JOY_MODE,
           fabgl::VK_JOY_A, fabgl::VK_JOY_B, fabgl::VK_JOY_C, fabgl::VK_JOY_X,
           fabgl::VK_JOY_Y, fabgl::VK_JOY_Z, fabgl::VK_JOY_L2, fabgl::VK_JOY_R2
         };
-        for (int e = 0; e < 8; e++) {
+        for (int e = 0; e < 10; e++) {
           if (!Kbd->isVKDown(extraRaw[e])) continue;
           // Resolve the target action for this physical button from its joydef slot.
           // Only VK_JOY_* / VK_DPAD_FIRE|ALTFIRE targets drive a Kempston bit here;
           // VK_NONE or a keyboard key means this pad button does nothing on Kempston
           // (a keyboard target is handled by joyMap as a key press instead).
-          uint16_t target = Config::joydef[6 + e];
+          uint16_t target = Config::joydef[4 + e];
           int bit = -1;
           switch (target) {
             case fabgl::VK_JOY_RIGHT:
@@ -1941,17 +1971,16 @@ IRAM_ATTR void ESPectrum::processKeyboard() {
             case fabgl::VK_DPAD_FIRE:    bit = 4; break;
             case fabgl::VK_JOY_B:
             case fabgl::VK_DPAD_ALTFIRE: bit = 5; break;
+            case fabgl::VK_DPAD_SELECT:
             case fabgl::VK_JOY_X:        bit = 6; break;
             case fabgl::VK_JOY_START:
             case fabgl::VK_DPAD_START:   bit = 7; break;
-            default: break;
+            // Start mapped to nothing or to a keyboard key has always driven bit 7.
+            default: if (e == 0) bit = 7; break;
           }
           if (bit >= 0)
             bitWrite(Ports::port[Config::kempstonPort], bit, 1);
         }
-        // Start is not in extraRaw (it flows via joydef[4] → VK_JOY_START separately)
-        if (Kbd->isVKDown(fabgl::VK_JOY_START))
-          bitWrite(Ports::port[Config::kempstonPort], 7, 1);
       } else if (Config::joystick == JOY_FULLER) { // Fuller
         if (Kbd->isVKDown(fabgl::VK_JOY_RIGHT)) {
           bitWrite(Ports::port[0x7f], 3, 0);

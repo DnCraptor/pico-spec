@@ -2974,6 +2974,18 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                         }
                                     }
                                 }
+                                else if (tap_num == 9) {
+                                    // Eject: also forgets the remembered tape
+                                    if (Tape::tapeFileName == "none") {
+                                        OSD::osdCenteredMsg(OSD_TAPE_SELECT_ERR[Config::lang], LEVEL_WARN);
+                                    } else {
+                                        Tape::Eject();
+                                        Config::save();
+                                    }
+                                    menu_curopt = FileUtils::fsMount ? 9 : 8;
+                                    menu_level = 2;
+                                    menu_saverect = false;
+                                }
                                 else if (tap_num == 8) {
                                     // Auto-start (remember tape + auto-play on load/restore)
                                     menu_level = 3;
