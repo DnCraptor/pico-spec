@@ -219,41 +219,105 @@ void FileUtils::ensureBootDirs() {
     mkdirParents(CONFIG_DIR_BOARD);
 }
 
-// Runtime SD automount: probe for a card only while the filesystem is offline
-// (booted with no card, and no USB stick took over as root). On the first
-// successful probe it mounts "SD:", creates the boot dir tree, and flips
-// fsMount/SDReady true so the OSD menus and file dialogs (which gate on fsMount
-// live) light up without a reboot. Returns true only on the tick the card
-// comes online, so the caller can run the one-shot follow-up (disk mounts,
-// notice). The physical probe is a few ms with no card (a single failed CMD0),
-// so callers must still throttle it — never call this every frame.
-bool FileUtils::automountSD() {
-    if (fsMount || usbRoot) return false;   // already online (SD or USB-as-root)
-    if (!mountSDCard()) return false;       // still no card
+#if PICO_RP2040
+#define SD_VOL ""       // single-volume FatFs (no FF_STR_VOLUME_ID)
+#else
+#define SD_VOL "SD:"    // with the colon: under FF_FS_RPATH a bare "SD" means "no prefix"
+#endif
+
+// True while an SD card that WAS mounted is missing: "booted without a card" restores
+// the remembered mounts, "the card was pulled" reopens the files that are still open.
+static bool sd_was_lost = false;
+// Volume serial of the mounted card (written at format time). Open files are reopened
+// only when it still matches: writing at a saved position into a same-named file on a
+// DIFFERENT card would destroy data.
+static DWORD s_sd_vsn = 0;
+
+// The card left. The load-bearing half is f_mount(NULL): FatFs still holds the pulled
+// card's cached FAT window, and must never write it onto whatever card goes in next.
+static FileUtils::StorageEvent storageLost() {
+    f_mount(NULL, SD_VOL, 0);
+    disk_invalidate();
+    FileUtils::fsMount = false;
+    FileUtils::SDReady = false;
+    sd_was_lost = true;
+    Debug::log("FileUtils: SD card gone, volume dropped\n");
+    return FileUtils::StorageEvent::Lost;
+}
+
+// Runtime storage watch, both directions (ported from pico-speccy 9950f08b). No board
+// wires a card-detect line, so a removal is inferred: disk_status() carries the verdict
+// of real I/O (sdcard.c counts consecutive failures), sdcard_alive() is a CMD13 probe
+// for a session that generates no I/O.
+//
+// Offline -> Online: mount, create the boot dir tree, flip fsMount/SDReady, so menus and
+// file dialogs light up without a reboot. Config is deliberately NOT reloaded: video
+// mode / arch from the card only apply at boot.
+FileUtils::StorageEvent FileUtils::storageTick() {
+    static uint64_t next_probe = 0;
+    static uint32_t backoff_s  = 0;             // 0 = the normal 2 s cadence
+    if (usbRoot) return StorageEvent::None;     // the stick has its own (un)plug callbacks
+    const uint64_t t0 = time_us_64();
+    if (t0 < next_probe) return StorageEvent::None;
+    next_probe = t0 + 2000000ull;
+
+    if (fsMount) {
+        if (!(disk_status(0) & STA_NOINIT) && sdcard_alive()) return StorageEvent::None;
+        return storageLost();
+    }
+
+    const DWORD was = s_sd_vsn;
+    if (!mountSDCard()) {
+        // A card that answers CMD0 but never finishes ACMD41 costs 1 s per attempt:
+        // back a SLOW failure off to 4, 8, 16, 30 s. An empty slot fails in ~2 ms and
+        // keeps the responsive cadence.
+        const uint64_t now = time_us_64();
+        if (now - t0 < 100000ull) backoff_s = 0;
+        else {
+            backoff_s = backoff_s ? (backoff_s < 16 ? backoff_s * 2 : 30) : 4;
+            next_probe = now + (uint64_t)backoff_s * 1000000ull;
+        }
+        return StorageEvent::None;
+    }
+    backoff_s = 0;
+    SDReady = true;                             // fsMount set by mountSDCard()
     ensureBootDirs();
-    SDReady = true;                         // fsMount set by mountSDCard()
+
+    if (sd_was_lost) {
+        sd_was_lost = false;
+        // Serial 0 = f_getlabel could not answer: "cannot prove it is the same card".
+        if (was != 0 && s_sd_vsn == was) {
+            reopenMedia();
+            Debug::log("FileUtils: SD card back, volume remounted\n");
+            return StorageEvent::Online;
+        }
+        // Different card: usable, but nothing of the old one is reopened (FatFs refuses
+        // the stale handles after the remount, so they cannot reach it either).
+        Debug::log("FileUtils: different SD card, media not reopened\n");
+        return StorageEvent::Swapped;
+    }
     Debug::log("FileUtils: SD card detected at runtime, automounted\n");
-    return true;
+    Config::loadDiskMounts();                   // remembered disk images
+    Tape::LoadRemembered();                     // and the remembered tape
+    return StorageEvent::Online;
 }
 
 static FATFS fs;
 bool FileUtils::fsMount = false;
 bool FileUtils::usbRoot = false;
 bool FileUtils::mountSDCard() {
-    // f_mount with opt=1 is delayed mount — always succeeds without touching the card.
-    // Probe the physical drive up front so absence of a card is detected here instead of
-    // blocking the first FatFS call later (e.g. OSD SaveRect.clear → f_unlink → 500 ms SPI stall per op).
+    // Probe the physical drive up front: disk_initialize() is the one call that
+    // answers "is there a card at all" cheaply (a single failed CMD0, a few ms),
+    // it separates that from "card present, no filesystem", and its STA_NOINIT is
+    // what the automount probe polls on. Without it the absence of a card would
+    // first show up inside some later FatFs call (e.g. OSD SaveRect.clear →
+    // f_unlink → a 500 ms SPI stall per op).
+    // NB opt=1 below is FORCE MOUNT — f_mount checks the volume right there
+    // (disk_initialize + boot sector). It is 0 that is the delayed mount; an
+    // earlier comment here had the two the wrong way round.
     if (disk_initialize(0) & STA_NOINIT) { fsMount = false; return false; }
-#if PICO_RP2040
-    // RP2040 is single-volume (FF_VOLUMES=1, no USB MSC, no FF_STR_VOLUME_ID) —
-    // mount the default drive with an empty path. "SD:" would not parse without
-    // FF_STR_VOLUME_ID and the mount would fail.
-    fsMount = f_mount(&fs, "", 1) == FR_OK;
-#else
-    // "SD:" with the colon — with FF_FS_RPATH a bare "SD" parses as "no volume
-    // prefix" and would target the CURRENT volume instead.
-    fsMount = f_mount(&fs, "SD:", 1) == FR_OK;
-#endif
+    fsMount = f_mount(&fs, SD_VOL, 1) == FR_OK;
+    if (fsMount && f_getlabel(SD_VOL, nullptr, &s_sd_vsn) != FR_OK) s_sd_vsn = 0;
     return fsMount;
 }
 
@@ -289,15 +353,16 @@ bool FileUtils::remountSD() {
 #endif
     {
         // Unmount FatFS and force full SD card reinit
-#if PICO_RP2040
-        f_mount(NULL, "", 0);   // single-volume: default drive
-#else
-        f_mount(NULL, "SD:", 0);
-#endif
+        f_mount(NULL, SD_VOL, 0);
         disk_invalidate();
         if (!mountSDCard()) return false;
     }
+    reopenMedia();
+    return true;
+}
 
+// Everything that holds a FIL across a remount.
+void FileUtils::reopenMedia() {
     // Reopen WD1793 disk image files
     rvmWD1793 &wd = ESPectrum::fdd;
     for (int i = 0; i < 4; i++) {
@@ -339,64 +404,66 @@ bool FileUtils::remountSD() {
     DivMMC::reopenFiles();
     if (IDE::scheme != IDE::OFF) IDE::init();  // reopen IDE images after remount
 #endif
-
-    return true;
 }
+
+// The last n characters, "" for a shorter name: `substr(size() - n)` on a name of one to
+// three characters throws out_of_range (= abort on the board) from every test below.
+static inline string tailOf(const string& s, size_t n) { return s.size() >= n ? s.substr(s.size() - n, n) : string(); }
 
 bool FileUtils::hasSNAextension(const string& filename)
 {
 
-    if (filename.substr(filename.size()-4,4) == ".sna") return true;
-    if (filename.substr(filename.size()-4,4) == ".SNA") return true;
+    if (tailOf(filename, 4) == ".sna") return true;
+    if (tailOf(filename, 4) == ".SNA") return true;
     return false;
 }
 
 bool FileUtils::hasZ80extension(const string& filename)
 {
-    if (filename.substr(filename.size()-4,4) == ".z80") return true;
-    if (filename.substr(filename.size()-4,4) == ".Z80") return true;
+    if (tailOf(filename, 4) == ".z80") return true;
+    if (tailOf(filename, 4) == ".Z80") return true;
     return false;
 }
 
 bool FileUtils::hasPextension(const string& filename)
 {
-    if (filename.substr(filename.size()-2,2) == ".p") return true;
-    if (filename.substr(filename.size()-2,2) == ".P") return true;
+    if (tailOf(filename, 2) == ".p") return true;
+    if (tailOf(filename, 2) == ".P") return true;
     return false;
 }
 
 bool FileUtils::hasTAPextension(const string& filename)
 {
-    if (filename.substr(filename.size()-4,4) == ".tap") return true;
-    if (filename.substr(filename.size()-4,4) == ".TAP") return true;
+    if (tailOf(filename, 4) == ".tap") return true;
+    if (tailOf(filename, 4) == ".TAP") return true;
     return false;
 }
 
 bool FileUtils::hasTZXextension(const string& filename)
 {
-    if (filename.substr(filename.size()-4,4) == ".tzx") return true;
-    if (filename.substr(filename.size()-4,4) == ".TZX") return true;
+    if (tailOf(filename, 4) == ".tzx") return true;
+    if (tailOf(filename, 4) == ".TZX") return true;
     return false;
 }
 
 bool FileUtils::hasPZXextension(const string& filename)
 {
-    if (filename.substr(filename.size()-4,4) == ".pzx") return true;
-    if (filename.substr(filename.size()-4,4) == ".PZX") return true;
+    if (tailOf(filename, 4) == ".pzx") return true;
+    if (tailOf(filename, 4) == ".PZX") return true;
     return false;
 }
 
 bool FileUtils::hasWAVextension(const string& filename)
 {
-    if (filename.substr(filename.size()-4,4) == ".wav") return true;
-    if (filename.substr(filename.size()-4,4) == ".WAV") return true;
+    if (tailOf(filename, 4) == ".wav") return true;
+    if (tailOf(filename, 4) == ".WAV") return true;
     return false;
 }
 
 bool FileUtils::hasMP3extension(const string& filename)
 {
-    if (filename.substr(filename.size()-4,4) == ".mp3") return true;
-    if (filename.substr(filename.size()-4,4) == ".MP3") return true;
+    if (tailOf(filename, 4) == ".mp3") return true;
+    if (tailOf(filename, 4) == ".MP3") return true;
     return false;
 }
 
@@ -406,8 +473,8 @@ bool FileUtils::hasZIPextension(const string&) { return false; }
 bool FileUtils::hasZIPextension(const string& filename)
 {
     if (filename.size() < 4) return false;
-    if (filename.substr(filename.size()-4,4) == ".zip") return true;
-    if (filename.substr(filename.size()-4,4) == ".ZIP") return true;
+    if (tailOf(filename, 4) == ".zip") return true;
+    if (tailOf(filename, 4) == ".ZIP") return true;
     return false;
 }
 #endif

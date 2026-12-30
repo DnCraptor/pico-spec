@@ -2382,6 +2382,9 @@ const uint8_t ESPectrum_logo[] = {
 // Runtime SD automount toast — ALL platforms (the probe runs on RP2040 too, so
 // this must live OUTSIDE the RP2350-only network block below).
 static const char *MSG_SD_AUTOMOUNT[2]       = { "SD card mounted",  "Tarjeta SD montada" };
+static const char *MSG_SD_REMOVED[2]         = { "SD card removed",  "Tarjeta SD retirada" };
+// A different card went in: usable, but nothing mounted from the old one is reopened.
+static const char *MSG_SD_SWAPPED[2]         = { "Card changed - disks not restored",  "Otra tarjeta - discos no montados" };
 
 // ─── ZiFi / Network menu strings ─────────────────────────────────────────────
 #if !PICO_RP2040

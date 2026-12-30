@@ -40,6 +40,7 @@ extern DRESULT usb_disk_ioctl(BYTE cmd, void* buff);
 #define CMD9	(9)			/* SEND_CSD */
 #define CMD10	(10)		/* SEND_CID */
 #define CMD12	(12)		/* STOP_TRANSMISSION */
+#define CMD13	(13)		/* SEND_STATUS (R2) — used as the card-present probe */
 #define ACMD13	(0x80+13)	/* SD_STATUS (SDC) */
 #define CMD16	(16)		/* SET_BLOCKLEN */
 #define CMD17	(17)		/* READ_SINGLE_BLOCK */
@@ -70,6 +71,32 @@ DSTATUS Stat = STA_NOINIT;	/* Physical drive status */
 static
 BYTE CardType;			/* Card type flags */
 
+/* ── Card-gone detection ───────────────────────────────────────────────────
+ * No board here wires a card-detect line, so a card pulled out of a running
+ * machine shows up only as I/O that stops working — and it stops SILENTLY:
+ * with the slot empty MISO sits on its pull-up, so send_cmd() reads 0xFF (no
+ * R1 within 10 bytes) and every transfer fails fast, with no stall at all.
+ * Nothing cleared Stat, so the driver never re-ran CMD0/ACMD41, and a card put
+ * back in — power-cycled, hence REQUIRING that init — kept failing for the
+ * rest of the session.
+ *
+ * Count CONSECUTIVE failures instead of reacting to the first: one failed
+ * transfer is a bad sector or a card still finishing an internal write, and a
+ * false STA_NOINIT costs a full unmount + remount of the volume.
+ */
+#define SD_FAIL_LIMIT 3
+static BYTE FailCnt;
+
+static void io_done(int ok)
+{
+	if (ok) { FailCnt = 0; return; }
+	if (Stat & STA_NOINIT) return;
+	if (++FailCnt >= SD_FAIL_LIMIT) {
+		Stat |= STA_NOINIT;	/* next mount does the full CMD0/ACMD41 cycle */
+		FailCnt = 0;
+	}
+}
+
 #ifdef SDCARD_PIO
 pio_spi_inst_t pio_spi = {
 		.pio = SDCARD_PIO,
@@ -98,10 +125,35 @@ static inline void cs_deselect(uint cs_pin) {
     asm volatile("nop \n nop \n nop"); // FIXME
 }
 
+#ifdef SDCARD_PIO
+/* The PIO program clocks one SPI bit per 4 SM cycles, so SCK = clk_sys/(4*div).
+ * init_spi() computes the fast divider; the init sequence needs the slow one.
+ * Both are applied with the FIFOs empty (we only ever change speed between
+ * transfers) and the divider counter restarted, which is what pio_sm_set_clkdiv
+ * alone does NOT do. */
+static float pio_div_fast = 1.0f;
+
+static void pio_set_sck(uint32_t hz)
+{
+    float div = (float)clock_get_hz(clk_sys) / (4.0f * (float)hz);
+    if (div < 1.0f) div = 1.0f;
+    if (div > 65535.0f) div = 65535.0f;
+    pio_sm_set_clkdiv(pio_spi.pio, pio_spi.sm, div);
+    pio_sm_clkdiv_restart(pio_spi.pio, pio_spi.sm);
+}
+#endif
+
+/* The card only guarantees 100-400 kHz until it has been initialised — the
+ * whole CMD0/CMD8/ACMD41 sequence is specified at that speed. On the hardware
+ * SPI path this has always been honoured; on the PIO path both of these were
+ * empty, so init ran at the full ~20 MHz. Cards that tolerate it work anyway,
+ * which is exactly how this survives until the one card that does not. */
 static void FCLK_SLOW(void)
 {
 #ifndef SDCARD_PIO
     spi_set_baudrate(SDCARD_SPI_BUS, CLK_SLOW);
+#else
+    pio_set_sck(CLK_SLOW);   /* the same 100 kHz the hardware-SPI path uses */
 #endif
 }
 
@@ -109,6 +161,9 @@ static void FCLK_FAST(void)
 {
 #ifndef SDCARD_PIO
     spi_set_baudrate(SDCARD_SPI_BUS, CLK_FAST);
+#else
+    pio_sm_set_clkdiv(pio_spi.pio, pio_spi.sm, pio_div_fast);
+    pio_sm_clkdiv_restart(pio_spi.pio, pio_spi.sm);
 #endif
 }
 
@@ -171,15 +226,41 @@ void init_spi(void)
     gpio_set_dir(SDCARD_PIN_SPI0_MISO, GPIO_OUT);
     gpio_set_dir(SDCARD_PIN_SPI0_MOSI, GPIO_OUT);
 
+	// The PIO program and the state machine are claimed ONCE and kept: init_spi()
+	// runs again on every disk_initialize(), i.e. on every automount probe (~2 s
+	// apart for as long as the machine is up with no card) and on every
+	// remountSD(). Both of the calls this replaces were unrepeatable:
+	//   - pio_add_program() leaked 2 instructions per probe. pio1 holds 32 and
+	//     the PS/2 keyboard already occupies 7, so a card-less boot exhausted it
+	//     in ~12 probes (~25 s) and the SDK's hard_assert took the firmware down.
+	//   - the hardwired SDCARD_PIO_SM (0) is the SM the keyboard claims through
+	//     pio_claim_unused_sm() in main(), which runs BEFORE ESPectrum::setup()
+	//     opens the card — so pio_spi_init() reprogrammed the keyboard's own SM
+	//     with the SPI program. Claim a free one instead and remember it.
+	// Falling back to the configured SM when the block is full keeps the old
+	// behaviour rather than leaving the card unusable; it cannot happen on
+	// PICO_DV (the only SDCARD_PIO board), where pio1 carries the keyboard alone.
+	static bool  pio_ready = false;
+	static uint  pio_prog_offs = 0;
+	if (!pio_ready) {
+		int free_sm = pio_claim_unused_sm(pio_spi.pio, false);
+		if (free_sm >= 0) pio_spi.sm = (uint)free_sm;
+		pio_prog_offs = pio_add_program(pio_spi.pio, &spi_cpha0_program);
+		pio_ready = true;
+	}
+
 	// PIO program is 4 cycles per SPI bit (out/mov+[1]/in). Keep SCK ≤ 20 MHz
 	// so it works across 125–504 MHz clk_sys (SD SPI spec max is 25 MHz).
+	// Re-derived on every call on purpose: clk_sys moves at the Config::cpu_mhz
+	// switch, and re-running pio_spi_init() on the same SM/offset is what puts
+	// the bus back into a known state after a failed probe or a hot swap.
 	float clkdiv = (float)clock_get_hz(clk_sys) / (4.0f * 20000000.0f);
 	if (clkdiv < 1.0f) clkdiv = 1.0f;
+	pio_div_fast = clkdiv;			/* what FCLK_FAST() goes back to */
 	int cpol = 0;
 	int cpha = 0;
-	uint cpha0_prog_offs = pio_add_program(pio_spi.pio, &spi_cpha0_program);
 	pio_spi_init(pio_spi.pio, pio_spi.sm,
-				cpha0_prog_offs,
+				pio_prog_offs,
 				8,       // 8 bits per SPI frame
 				clkdiv,
 				cpha,
@@ -378,11 +459,31 @@ DSTATUS disk_initialize (
 	if (Stat & STA_NODISK) return Stat;	/* Is card existing in the soket? */
 
 	FCLK_SLOW();
-	CS_LOW();
-	for (n = 10; n; n--) xchg_spi(0xFF);	/* Send 80 dummy clocks */
+	/* The 74+ dummy clocks that put the card into SPI mode are specified with
+	 * CS HIGH and DI high — with CS asserted they are just a transfer to a card
+	 * that has not been addressed yet. This used to drive them with CS LOW, and
+	 * the cards that need the documented sequence are exactly the ones that
+	 * "sometimes" fail to initialise. Keep CS high here; send_cmd() asserts it
+	 * for the command itself. */
+	CS_HIGH();
+	for (n = 10; n; n--) xchg_spi(0xFF);	/* >= 80 clocks with CS deasserted */
 
 	ty = 0;
-	if (send_cmd(CMD0, 0) == 1) {			/* Put the card SPI/Idle state */
+	/* CMD0 is retried: a card that has just been pushed into the socket may
+	 * still be settling (contacts, its own power ramp), and one refusal used to
+	 * fail the whole probe. The pause between tries is only taken when the card
+	 * ANSWERED something other than idle — that is the settling signature, and
+	 * it is worth a millisecond. A flat 0xFF is "nothing is driving the bus",
+	 * i.e. almost always an empty socket: retry immediately and let the caller's
+	 * 2 s cadence be the settle loop, instead of sleeping 8 ms inside a running
+	 * machine every time it probes an empty slot. */
+	BYTE r1 = 0xFF;
+	for (n = 0; n < 5; n++) {
+		r1 = send_cmd(CMD0, 0);
+		if (r1 == 1) break;
+		if (r1 != 0xFF) sleep_ms(1);
+	}
+	if (r1 == 1) {				/* Put the card SPI/Idle state */
 		t = _millis();
 		if (send_cmd(CMD8, 0x1AA) == 1) {	/* SDv2? */
 			for (n = 0; n < 4; n++) ocr[n] = xchg_spi(0xFF);	/* Get 32 bit return value of R7 resp */
@@ -438,6 +539,51 @@ DSTATUS disk_status (
 void disk_invalidate (void)
 {
 	Stat = STA_NOINIT;
+	FailCnt = 0;
+}
+
+
+/*-----------------------------------------------------------------------*/
+/* Is the card still in the slot?                                        */
+/*-----------------------------------------------------------------------*/
+/* For callers that generate no traffic of their own: the failure counter
+ * above can only trip on real I/O, and the OSD menu sits there for minutes
+ * without touching the card, so a removal during it would go unnoticed until
+ * the next file operation failed. CMD13 (SEND_STATUS) is ~12 bytes on the bus,
+ * changes nothing on the card, and is answered by R2 = R1 plus one more byte,
+ * which has to be consumed to leave the bus in sync. A valid R1 (bit 7 clear)
+ * means a card is there. Retried SD_FAIL_LIMIT times inside the one call —
+ * microseconds apart, so a removal is still caught by the first probe after it
+ * happens, while a single NAK from a busy card does not unmount the volume.
+ */
+int sdcard_alive (void)
+{
+	if (Stat & STA_NOINIT) return 0;	/* already known to be gone */
+
+	/* A card still finishing an internal write holds MISO LOW, which is the one
+	 * thing an empty slot can never do — so "busy" answers the question by
+	 * itself, and answering it here is also what keeps send_cmd()'s _select()
+	 * from parking the emulator in its 500 ms wait_ready() right after a write.
+	 * An empty slot reads 0xFF and falls through to the command immediately. */
+	CS_LOW();
+	xchg_spi(0xFF);				/* dummy clock, forces DO enabled */
+	int busy = !wait_ready(5);
+	deselect();
+	if (busy) { FailCnt = 0; return 1; }
+
+	for (int i = 0; i < SD_FAIL_LIMIT; i++) {
+		BYTE res = send_cmd(CMD13, 0);
+		if (!(res & 0x80)) {		/* R1 received */
+			xchg_spi(0xFF);		/* R2's second byte */
+			deselect();
+			FailCnt = 0;
+			return 1;
+		}
+		deselect();
+	}
+	Stat |= STA_NOINIT;
+	FailCnt = 0;
+	return 0;
 }
 
 
@@ -560,6 +706,7 @@ DRESULT disk_read (
 
 	sd_led(0);
 
+	io_done(count == 0);
 	return count ? RES_ERROR : RES_OK;	/* Return result */
 }
 
@@ -633,7 +780,7 @@ DRESULT disk_write (
 
 	if (!(CardType & CT_BLOCK)) sector *= 512;	/* LBA ==> BA conversion (byte addressing cards) */
 
-	if (!_select()) return RES_NOTRDY;
+	if (!_select()) { io_done(0); return RES_NOTRDY; }
 
 	sd_led(1);
 
@@ -657,6 +804,7 @@ DRESULT disk_write (
 
 	sd_led(0);
 
+	io_done(count == 0);
 	return count ? RES_ERROR : RES_OK;	/* Return result */
 }
 #endif
@@ -688,6 +836,7 @@ DRESULT disk_ioctl (
 	switch (cmd) {
 	case CTRL_SYNC :		/* Wait for end of internal write process of the drive */
 		if (_select()) res = RES_OK;
+		io_done(res == RES_OK);
 		break;
 
 	case GET_SECTOR_COUNT :	/* Get drive capacity in unit of sector (DWORD) */

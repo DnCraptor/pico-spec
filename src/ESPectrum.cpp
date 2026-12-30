@@ -1287,8 +1287,16 @@ void ESPectrum::reset() {
 }
 
 void ESPectrum::reset(uint8_t romInUse) {
-  // Ports
-  for (int i = 0; i < 128; i++)
+  // Ports. Keyboard rows 0-7 are deliberately NOT wiped: the matrix is
+  // physical on real hardware, so keys held THROUGH a reset stay pressed —
+  // the Byte's built-in ROM test is entered exactly that way (Ы+В+А = S+D+F
+  // held while resetting; the dispatch reads #FDFE ~150 T-states after
+  // reset). Wiping them here made that impossible: the PS2cols→port copy in
+  // processKeyboard is event-gated, and the hotkey path returns (after
+  // emptying the VK queue) before that copy runs, so held keys only
+  // reappeared on the NEXT key event — long after the ROM had already
+  // sampled the half-rows.
+  for (int i = 8; i < 128; i++)
     Ports::port[i] = 0xBF;
   if (Config::joystick == JOY_KEMPSTON)
     Ports::port[Config::kempstonPort] = 0; // Kempston
@@ -2276,9 +2284,19 @@ __not_in_flash("audio") void ESPectrum::BeeperGetSample() {
     uint32_t overflowTstates = accumulatorFP >> 8;
     uint32_t completedAccum = beeperSampleAccum - lastaudioBit * overflowTstates;
     uint32_t completedTstates = beeperTstatesInSample - overflowTstates;
-    // Write tstate-weighted average directly
-    overSamplebuf[audbufcntover++] = (completedTstates > 0 && completedTstates < 256)
-        ? (uint32_t)(completedAccum * beeper_recip[completedTstates]) >> 16 : 0;
+    // Write tstate-weighted average directly. At 14/28 MHz (multiplicator >= 2)
+    // one output sample spans 448/896 T — past the 256-entry beeper_recip table,
+    // so the guard zeroed EVERY sample (beeper + tape audio silent in turbo).
+    // Scaling both halves of the average down by the multiplicator keeps the
+    // quotient and puts the divisor back in table range; m<=1 (112/224 T) stays
+    // on the exact original path.
+    uint32_t ca = completedAccum, ct = completedTstates;
+    if (multiplicator >= 2) {
+      ca >>= multiplicator;
+      ct >>= multiplicator;
+    }
+    overSamplebuf[audbufcntover++] = (ct > 0 && ct < 256)
+        ? (uint32_t)(ca * beeper_recip[ct]) >> 16 : 0;
     // Carry overflow to next sample
     beeperSampleAccum = lastaudioBit * overflowTstates;
     beeperTstatesInSample = overflowTstates;
@@ -2662,24 +2680,17 @@ void ESPectrum::loop() {
     }
 #endif
 
-    // SD automount: when the machine booted with no card (fsMount==false, and no
-    // USB stick took over as root), probe periodically for one being inserted.
-    // On the tick it comes online we mount it live — the OSD menus and file
-    // dialogs gate on fsMount at render time, so they light up without a reboot.
-    // We deliberately DON'T reload Config here: video-mode / arch settings from
-    // the card can only be applied by a reboot, so live use keeps the RAM
-    // defaults and only enables file access + the remembered disk mounts.
-    if (!FileUtils::fsMount && !FileUtils::usbRoot) {
-        static uint64_t sd_probe_at = 0;   // next allowed probe (throttle)
-        uint64_t now = time_us_64();
-        if (now >= sd_probe_at) {
-            sd_probe_at = now + 2000000ull; // ~2 s between probes (each is a few ms)
-            if (FileUtils::automountSD()) {
-                Config::loadDiskMounts();   // restore remembered disk images
-                Tape::LoadRemembered();     // and the remembered tape
-                OSD::osdCenteredMsg(MSG_SD_AUTOMOUNT[Config::lang], LEVEL_INFO, 1500);
-            }
-        }
+    // Storage watch: a card inserted into a machine that booted without one, and a card
+    // pulled out from under a running session. Probes, throttle and every storage-side
+    // consequence live in FileUtils::storageTick(); here we only own the message.
+    switch (FileUtils::storageTick()) {
+        case FileUtils::StorageEvent::Online:
+            OSD::osdCenteredMsg(MSG_SD_AUTOMOUNT[Config::lang], LEVEL_INFO, 1500); break;
+        case FileUtils::StorageEvent::Swapped:
+            OSD::osdCenteredMsg(MSG_SD_SWAPPED[Config::lang], LEVEL_WARN, 2500); break;
+        case FileUtils::StorageEvent::Lost:
+            OSD::osdCenteredMsg(MSG_SD_REMOVED[Config::lang], LEVEL_WARN, 2000); break;
+        default: break;
     }
 
     // GS-Z80 runs on core1 alongside pcm_call(); core0 only reads the ring.

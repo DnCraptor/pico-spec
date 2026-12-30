@@ -91,10 +91,15 @@ public:
     static void initFileSystem();
     static void ensureBootDirs();
     static bool mountSDCard();
-    // Runtime automount: while the FS is offline (card-less boot, no USB root),
-    // probe for an inserted SD card; on the tick it comes online mount it,
-    // create the dir tree, set fsMount/SDReady and return true. Throttle calls.
-    static bool automountSD();
+    // Swapped = storage is back, but it is a DIFFERENT card than the one that went
+    // away (volume serial changed), so nothing mounted on the old one was reopened.
+    enum class StorageEvent : uint8_t { None, Online, Swapped, Lost };
+    // Runtime storage watch, THROTTLED INTERNALLY (~2 s). Offline: probe for an SD card,
+    // mount it, create the dir tree, then reopen the open files (a card that came back)
+    // or restore the remembered disks and tape (a card-less boot). Online: notice a card
+    // that left and drop the volume before its stale FatFs cache reaches another card.
+    // The caller owns only the message.
+    static StorageEvent storageTick();
     static void unmountSDCard();
     // Boot-time guard for remembered "USB:/..." paths (disk mounts, tape):
     // they are reopened before the main loop ever pumps tuh_task, so the stick
@@ -105,6 +110,8 @@ public:
     static bool mkdirParents(const char* path);
     static bool checkSDCard();
     static bool remountSD();
+    // The reopen tail of remountSD(): disk images, tape, CSW, swap, DivMMC, IDE.
+    static void reopenMedia();
     // static String         getAllFilesFrom(const String path);
     // static void           listAllFiles();
     // static void           sanitizeFilename(String filename); // in-place
