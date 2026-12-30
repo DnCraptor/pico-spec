@@ -2,6 +2,12 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.36 - 2026-12-30
+
+- VGA / HDMI: hold H (HDMI), V (VGA) or A (autodetection) while the "Hold R" message is up, also without a picture. The choice is saved to the SD card and the board restarts
+- The VGA / HDMI detection no longer leaves pull resistors on the HDMI clock pins
+- `HANG_LOG` also records whether the HDMI output ran out of data
+
 ## 1.2.35 - 2026-12-30
 
 - CMake option `-DCPU_MHZ=252` builds the RP2040 boards for 252 MHz. A Murmulator 2 whose RP2040 gets wrong words from the flash cache at 378 MHz hangs or restarts in a loop (at 252 MHz that board runs, checked on it)

@@ -1644,6 +1644,9 @@ int main() {
     #ifdef VGA_HDMI
     Debug::log("main: testPins begin");
     linkVGA01 = testPins(VGA_BASE_PIN, VGA_BASE_PIN + 1);
+    // The probe leaves its pull-ups or pull-downs on, and these two are the HDMI clock pair
+    gpio_disable_pulls(VGA_BASE_PIN);
+    gpio_disable_pulls(VGA_BASE_PIN + 1);
     Debug::log("main: testPins=%02X", linkVGA01);
     #endif
 

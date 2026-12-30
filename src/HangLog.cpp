@@ -9,6 +9,7 @@
 #include <hardware/clocks.h>
 #include <hardware/exception.h>
 #include <hardware/irq.h>
+#include <hardware/pio.h>
 #include <hardware/structs/psm.h>
 #include <hardware/structs/timer.h>
 #include <hardware/structs/watchdog.h>
@@ -31,6 +32,9 @@ extern uint8_t link_i2s_code;
 extern bool is_i2s_enabled;
 extern "C" uint8_t linkVGA01;
 extern bool SELECT_VGA;
+#ifdef VGA_HDMI
+extern "C" volatile uint32_t hdmi_irq_max_gap_us;
+#endif
 
 #define HANG_FILE   "/hang.txt"
 #define MAGIC       0x48414E47u
@@ -172,12 +176,21 @@ void hanglog_beat(void) {
         memset(rec.frame, 0, sizeof(rec.frame)); memset(rec.stack, 0, sizeof(rec.stack)); memset(rec.hi, 0, sizeof(rec.hi));
         reset();
     }
+    // Bits 0-3: the state machines of pio0 which ran out of data. The HDMI serializer is 0,
+    // the address converter (1) always waits.
+    const uint32_t stall = (pio0->fdebug >> PIO_FDEBUG_TXSTALL_LSB) & 15u;
+    pio0->fdebug = stall << PIO_FDEBUG_TXSTALL_LSB;
+    uint32_t gap = 0;
+#ifdef VGA_HDMI
+    gap = hdmi_irq_max_gap_us; hdmi_irq_max_gap_us = 0;
+#endif
     if (FIL *f = fopenA()) {
-        char b[160];
-        snprintf(b, sizeof(b), "%u ms frm %u z80 %04x paused %d heap %u/%u core1 %u usbkbd %d tusb %u/%u\n",
+        char b[192];
+        snprintf(b, sizeof(b), "%u ms frm %u z80 %04x paused %d heap %u/%u core1 %u usbkbd %d tusb %u/%u stall %x gap %u\n",
                  (unsigned)(now / 1000), (unsigned)VIDEO::framecnt, (unsigned)Z80::getRegPC(), (int)CPU::paused,
                  (unsigned)getFreeHeap(), (unsigned)getLargestAllocatable(), (unsigned)turns,
-                 (int)usb_keyboard_mounted(), (unsigned)g_tusb_assert_count, (unsigned)rp2usb_stale_avail_fixups);
+                 (int)usb_keyboard_mounted(), (unsigned)g_tusb_assert_count, (unsigned)rp2usb_stale_avail_fixups,
+                 (unsigned)stall, (unsigned)gap);
         put(f, b);
         fclose2(f);
     }

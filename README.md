@@ -94,6 +94,7 @@ Best performance for case Pimoroni "Pico Plus 2" is used.
 - Complete OSD menu in two languages: English & Spanish.
 - On-screen LED indicators: real-time overlay showing FDD activity, SD card, IDE/HDD, MIDI TX, tape, network (ZiFi TX/RX), and other port-driven hardware states.
 - Volume boost: configurable audio amplification (0–64) in the Audio menu.
+- Video output: hold H (HDMI), V (VGA) or A (autodetection, the default) at boot, in the same window as R. Saved to the SD card.
 - Factory reset: hold R at boot to wipe all settings and restore defaults — an on-screen prompt guides the hold window, works with PS/2 and USB keyboards (with confirmation prompt).
 - BMP screen capture to SD Card (thanks David Crespo 😉).
 

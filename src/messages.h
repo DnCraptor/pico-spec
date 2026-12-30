@@ -237,8 +237,13 @@ static const char *MSG_MYDEFAULT_RESET_Q[2] = {
 };
 // Guided boot prompt shown while the "hold R / hold M" reset window is open.
 static const char *MSG_FACTORY_RESET_HOLD[2] = {
+#ifdef VGA_HDMI
+    "Hold R: Factory Reset\nHold M: My Default\nHold H/V: HDMI/VGA",
+    "Manten R: Reset fabrica\nManten M: Mis Defaults\nManten H/V: HDMI/VGA"
+#else
     "Hold R: Factory Reset\nHold M: My Default",
     "Manten R: Reset fabrica\nManten M: Mis Defaults"
+#endif
 };
 
 #define OSD_FIRMW_EN "Updating firmware"

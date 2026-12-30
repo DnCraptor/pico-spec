@@ -681,6 +681,15 @@ the source commits.
 - **The line ISRs read the mode through `graphics_video_mode_ptr()`**: the by-value getter is
   a `memcpy` from flash on every scanline.
 
+## VGA / HDMI output choice
+
+- `testPins(VGA_BASE_PIN, +1)` in main.cpp, same logic as murm386: 0x1F (and 0 on the Murmulator and
+  PICO-PC boards) = VGA, everything else HDMI. `video_driver` in storage.nvs (`vga` / `hdmi`) overrides it.
+- Holding H / V / A in the "Hold R" window saves `video_driver` and restarts, also without a picture.
+- Open: a cheap USB 2.0 HDMI capture device shows "no signal" on a Murmulator 2 (RP2040, 252 MHz), a monitor
+  and M-OS 0.5.2 on the same device work. All logged boots there detected HDMI. The `HANG_LOG` line has
+  `stall` (bit 0 = HDMI serializer ran dry) and `gap` for it.
+
 ## Leningrad-1 / Leningrad-2 (`src/Leningrad.*`) — ported from pico-speccy, NOT hw-tested
 
 48K romsets `"48Klen1"` / `"48Klen2"` on the stock Sinclair ROM, second to last row of the Machine

@@ -2619,12 +2619,22 @@ void ESPectrum::loop() {
       bool rHeld = false;
       bool mHeld = false;
       bool promptShown = false;
+#ifdef VGA_HDMI
+      extern uint8_t video_driver;
+      int output = -1;                 // H / V / A: HDMI, VGA, autodetection
+#endif
       Debug::log("factory-reset: probing for held R/M (guided window)");
       for (;;) {
           uint32_t el = (uint32_t)(time_us_32() - fr_t0);
           repeat_me_for_input();       // pump USB (tuh_task) + PS/2 at full speed
           if (Kbd && (Kbd->isVKDown(fabgl::VK_R) || Kbd->isVKDown(fabgl::VK_r))) { rHeld = true; break; }
           if (Kbd && (Kbd->isVKDown(fabgl::VK_M) || Kbd->isVKDown(fabgl::VK_m))) { mHeld = true; break; }
+#ifdef VGA_HDMI
+          // Works without a picture: the wrong output may be the reason to press it
+          if (Kbd && (Kbd->isVKDown(fabgl::VK_H) || Kbd->isVKDown(fabgl::VK_h))) { output = 2; break; }
+          if (Kbd && (Kbd->isVKDown(fabgl::VK_V) || Kbd->isVKDown(fabgl::VK_v))) { output = 1; break; }
+          if (Kbd && (Kbd->isVKDown(fabgl::VK_A) || Kbd->isVKDown(fabgl::VK_a))) { output = 0; break; }
+#endif
 
           if (!fr_ready_at) {
 #ifdef KBDUSB
@@ -2644,6 +2654,16 @@ void ESPectrum::loop() {
           if (fr_ready_at && (el - fr_ready_at) >= FR_GRACE_US) break;  // ready + grace, no R/M
           sleep_ms(2);
       }
+#ifdef VGA_HDMI
+      // The key may be still down after the restart: nothing to change then.
+      // Without a card the choice would be lost at once.
+      if (output >= 0 && output != video_driver && FileUtils::fsMount) {
+          Debug::log("video output: %d -> %d, reboot", video_driver, output);
+          video_driver = output;
+          Config::save();
+          OSD::esp_hard_reset();
+      }
+#endif
       if (rHeld) {
           Debug::log("factory-reset: R held -> confirm");
           if (OSD::msgDialog(MSG_FACTORY_RESET_TITLE[Config::lang],
