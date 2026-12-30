@@ -117,7 +117,12 @@ volatile uint32_t g_aud_write_us = 0;
 volatile uint32_t g_kbd_us = 0;        // processKeyboard() per frame ([NEG2])
 volatile uint32_t g_mix_us = 0;        // audio synth+mix block per frame ([NEG2])
 
-volatile static uint32_t tickKbdRep = 0;
+// Software typematic (repeat_handler below): the PC standard, 500 ms delay and then
+// ~30 characters/s. F9 / F10 (volume) keep the old 150 ms step.
+#define KBD_REP_DELAY_US     500000u
+#define KBD_REP_PERIOD_US     33333u
+#define KBD_REP_VOL_PERIOD_US 150000u
+volatile static uint32_t tickKbdRep = 0;   // time_us_32() of the next repeat
 volatile static fabgl::VirtualKey last_key_pressed = fabgl::VirtualKey::VK_NONE;
 
 fabgl::VirtualKey get_last_key_pressed(void) { return last_key_pressed; }
@@ -156,11 +161,13 @@ void kbdPushData(fabgl::VirtualKey virtualKey, bool down) {
     if (ctrlPressed && virtualKey == fabgl::VirtualKey::VK_J) {
       Config::CursorAsJoy = !Config::CursorAsJoy;
     }
+    // The newest key pressed is the one that repeats (PC typematic). The VK_MENU_*
+    // twins are not keys of their own: repeat_handler derives them from the arrow.
     if (last_key_pressed != virtualKey &&
-        last_key_pressed != fabgl::VirtualKey::VK_MENU_UP &&
-        last_key_pressed != fabgl::VirtualKey::VK_MENU_DOWN) {
+        !(virtualKey >= fabgl::VirtualKey::VK_MENU_UP &&
+          virtualKey <= fabgl::VirtualKey::VK_MENU_BS)) {
       last_key_pressed = virtualKey;
-      tickKbdRep = time_us_32();
+      tickKbdRep = time_us_32() + KBD_REP_DELAY_US;
     }
   } else {
     ///        switch (virtualKey) {
@@ -183,23 +190,35 @@ void kbdPushData(fabgl::VirtualKey virtualKey, bool down) {
   }
 }
 
+// Software typematic, polled from repeat_me_for_input() on every input pump (ported from
+// pico-speccy ef2fe4fc). It used to run on the 150 ms housekeeping tick, which made the
+// delay 600-750 ms and the rate 6.7/s, and Up/Down re-armed the delay through their
+// VK_MENU_* twin, so their 2nd step came only after ~1.3 s.
 void repeat_handler(void) {
-  fabgl::VirtualKey v = last_key_pressed;
-  if (v != fabgl::VirtualKey::VK_NONE) {
-    if (tickKbdRep == 0) {
-      if (v == fabgl::VirtualKey::VK_UP) {
-        kbdPushData(fabgl::VirtualKey::VK_MENU_UP, true);
-      } else if (v == fabgl::VirtualKey::VK_DOWN) {
-        kbdPushData(fabgl::VirtualKey::VK_MENU_DOWN, true);
-      }
-      kbdPushData(v, true);
-    } else {
-      uint32_t t2 = time_us_32();
-      if (t2 - tickKbdRep > 500000) {
-        tickKbdRep = 0;
-      }
-    }
-  }
+  const fabgl::VirtualKey v = last_key_pressed;
+  if (v == fabgl::VirtualKey::VK_NONE) return;
+  const bool vol = v == fabgl::VirtualKey::VK_F9 || v == fabgl::VirtualKey::VK_F10;
+  // Never auto-repeat the other OSD hotkeys: one lost key-up (a USB keyboard behind a
+  // hub) would reopen the menu forever.
+  if (!vol && v >= fabgl::VirtualKey::VK_F1 && v <= fabgl::VirtualKey::VK_F12) return;
+  const uint32_t now = time_us_32();
+  if ((int32_t)(now - tickKbdRep) < 0) return;
+  // Never a burst to catch up after a stall (slow redraw, SD access): re-anchor on now.
+  const uint32_t period = vol ? KBD_REP_VOL_PERIOD_US : KBD_REP_PERIOD_US;
+  uint32_t next = tickKbdRep + period;
+  if ((int32_t)(now - next) >= 0) next = now + period;
+  tickKbdRep = next;
+  fabgl::Keyboard *kbd = ESPectrum::PS2Controller.keyboard();
+  // The previous repeat is still unread: skip this one, so a slow consumer stops the
+  // moment the key is let go instead of replaying the backlog.
+  if (!kbd || kbd->virtualKeyPending()) return;
+  // The twin goes first, as on a real press. Injected directly, not via kbdPushData: a
+  // repeat must not change last_key_pressed / the deadline, nor re-run Ctrl+J.
+  if (v == fabgl::VirtualKey::VK_UP)
+    kbd->injectVirtualKey(fabgl::VirtualKey::VK_MENU_UP, true);
+  else if (v == fabgl::VirtualKey::VK_DOWN)
+    kbd->injectVirtualKey(fabgl::VirtualKey::VK_MENU_DOWN, true);
+  kbd->injectVirtualKey(kbd->manageCAPSLOCK(v), true);
 }
 
 //=======================================================================================

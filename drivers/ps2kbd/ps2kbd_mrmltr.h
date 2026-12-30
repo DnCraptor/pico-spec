@@ -32,7 +32,14 @@ private:
   uint _action;
   bool _double;
   bool _overflow;
-  
+  uint _offset = 0;                // PIO program offset (resyncSm restarts there)
+  uint32_t _bad_frames = 0;        // frames rejected by the stop/parity check
+  uint32_t _overflows = 0;         // RX FIFO found full (codes lost) -> resync
+
+  // Recover from a framing error: restart the SM on a real start bit and
+  // release whatever keys the garbled stretch may have left stuck.
+  void resyncSm();
+
   std::function<void(hid_keyboard_report_t *curr, hid_keyboard_report_t *prev)> _keyHandler;
 
   inline void clearActions() {
@@ -61,6 +68,8 @@ public:
     std::function<void(hid_keyboard_report_t *curr, hid_keyboard_report_t *prev)> keyHandler);
   
   void init_gpio();
+  uint32_t bad_frames() const { return _bad_frames; }
+  uint32_t overflows() const { return _overflows; }
   
   void __not_in_flash_func(tick)();
 };

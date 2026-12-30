@@ -861,10 +861,13 @@ void repeat_me_for_input() {
     static uint64_t tick = time_us_64();
     static bool tick1 = true;
     static uint64_t last_input_tick = tick;
-        if (tick >= last_input_tick + frame_tick) {
 #ifdef KBDUSB
-            ps2kbd.tick();
+        // PS/2 on every pump, not behind the 60 Hz gate: the joined RX FIFO holds 8
+        // codes, ~10 ms of rollover typing (release = F0 xx), and a frame between
+        // drains overflowed it (stuck key). An empty FIFO costs one register read.
+        ps2kbd.tick();
 #endif
+        if (tick >= last_input_tick + frame_tick) {
 #ifdef USE_NESPAD
             (tick1 ? nespad_tick1 : nespad_tick2)(); // split call for joy1 and 2
             tick1 = !tick1;
@@ -872,10 +875,18 @@ void repeat_me_for_input() {
             last_input_tick = tick;
         }
         tick = time_us_64();
+        repeat_handler();   // own deadline (ESPectrum.cpp)
         uint32_t tickKbdRep2 = time_us_32();
-        if (tickKbdRep2 - tickKbdRep1 > 150000) { // repeat each 150 ms
-            repeat_handler();
+        if (tickKbdRep2 - tickKbdRep1 > 150000) { // housekeeping each 150 ms
             uptime_refresh();
+#ifdef KBDUSB
+            // Growth right after boot = the keyboard raced the SM start; steady growth = a noisy line.
+            static uint32_t prev_bad = 0, prev_ovf = 0;
+            if (ps2kbd.bad_frames() != prev_bad || ps2kbd.overflows() != prev_ovf) {
+                prev_bad = ps2kbd.bad_frames(); prev_ovf = ps2kbd.overflows();
+                Debug::log("PS/2: bad frames=%u overflows=%u, SM resynced", (unsigned)prev_bad, (unsigned)prev_ovf);
+            }
+#endif
             tickKbdRep1 = tickKbdRep2;
         }
 
