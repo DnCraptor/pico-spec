@@ -2,6 +2,11 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.32 - 2026-12-30
+
+- RP2040: Murmuzavr 4 / 8 MB no longer stops the board before the first picture. Where the heap has no room for the pages and the framebuffer, the machine starts without the extra pages
+- Diagnostics: CMake option `HANG_LOG` (RP2040) writes the state once a second and the place of a freeze to `/hang.txt` on the SD card
+
 ## 1.2.31 - 2026-12-30 (release)
 
 Most builds were not run on real boards.

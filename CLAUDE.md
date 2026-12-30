@@ -729,6 +729,13 @@ Navigator were not taken.
 - The 64 shares Leningrad-1's cyclic border (`g_len_wrap`).
 - Left out: the downstream's "keys to guest" mode (F1-F6, arrows, Backspace on #7E).
 
+## Hang recorder (`src/HangLog.*`, CMake `-DHANG_LOG=ON`, RP2040 only, off in releases)
+
+For a board without a debug probe. `/hang.txt` in the SD root gets a line per second for the first
+60 s and, after core0 polls no input for 6 s or takes a HardFault (a panic ends in one), PC, LR and
+32 stack words; the board resets by itself to write them. Resolve with addr2line on THAT build's ELF.
+"interrupts off" = core0 sat with PRIMASK set, no address then. Checked in picoem only.
+
 ## Tools
 
 - `tools/z80disasm.py` — Z80 disassembler (pure Python3, no deps)

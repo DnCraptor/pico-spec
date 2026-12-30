@@ -39,6 +39,7 @@ option(FDD_PORT_TRACE "Enable WD1793 (ВГ93) FDD command/port tracing" OFF)
 option(RTC_PORT_TRACE "Enable MC146818 Mr Gluk RTC port access tracing" OFF)
 option(PROFI_PORT_TRACE "Enable 0x7FFD/0xDFFD paging-port write tracing" OFF)
 option(SND_PORT_TRACE "Enable per-port I/O histogram (sound-DAC port hunting)" OFF)
+option(HANG_LOG "Write the state and the place of a freeze to /hang.txt on the SD card (RP2040)" OFF)
 option(PERF_TRACE "Enable per-60-frame CPU/HDMI/FPS performance logging" OFF)
 option(MEM_ACCESS_TRACE "Count Z80 accesses per RAM page between load and eviction (accessor-mode feasibility study; slows readbyte/writebyte)" OFF)
 option(GS_PERF_TRACE "Enable General Sound per-second perf counters (GS.cpp)" OFF)
@@ -75,7 +76,7 @@ endif()
 # PICO_RP2040 macro directly in the source guards (no separate define needed).
 
 set(CPU_MHZ 378)
-set (PORT_VERSION "1.2.31")
+set (PORT_VERSION "1.2.32")
 string(LENGTH "${PORT_VERSION}" PORT_VERSION_LEN)
 
 # Target board (default: PICO_PC; override with -D flags, e.g. cmake -DMURM2=ON)
@@ -364,6 +365,11 @@ if (RTC_PORT_TRACE)
     target_compile_definitions(${PROJECT_NAME} PRIVATE RTC_PORT_TRACE=1)
 else ()
     target_compile_definitions(${PROJECT_NAME} PRIVATE RTC_PORT_TRACE=0)
+endif ()
+
+# Freeze / HardFault recorder on the SD card (src/HangLog.cpp), RP2040 only.
+if (HANG_LOG)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE HANG_LOG=1)
 endif ()
 
 # Per-60-frame CPU/HDMI/FPS performance logging (see Video.cpp `#if PERF_TRACE`).

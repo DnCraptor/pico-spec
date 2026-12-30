@@ -856,6 +856,21 @@ void ESPectrum::setup() {
                   (unsigned)MEM_PG_CNT, Config::arch.c_str());
     MEM_PG_CNT = 64;
   }
+#if PICO_RP2040
+  // The strip is paid from the heap the framebuffer comes from. 8 MB (512 pages) left too
+  // little for it on every RP2040 build, 4 MB on the VGA/HDMI ones: malloc panicked in
+  // VIDEO::Init(), before there was a menu or the "Hold R" window to undo the pick.
+  if (MEM_PG_CNT > 64) {
+    const size_t need = 3 * (MEM_PG_SZ + 8)                     // ZX pages 1-3
+                      + MEM_PG_CNT * (sizeof(mem_desc_t) + 12)  // ram[] + descriptors
+                      + 241 * (320 + 4)                         // framebuffer
+                      + 12 * 1024;                              // holes left by Config and FatFs
+    if (getFreeHeap() < need) {
+      Debug::log("setup: MEM_PG_CNT %u -> 64, heap %u < %u", (unsigned)MEM_PG_CNT, (unsigned)getFreeHeap(), (unsigned)need);
+      MEM_PG_CNT = 64;
+    }
+  }
+#endif
 
   //=======================================================================================
   // INIT PS/2 KEYBOARD

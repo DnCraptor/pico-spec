@@ -1,4 +1,5 @@
 #include "Debug.h"
+#include "HangLog.h"
 #include "pico/stdlib.h"
 #include "hardware/watchdog.h"
 #include "hardware/uart.h"
@@ -70,6 +71,9 @@ void Debug::log(const char* fmt, ...)
     va_end(args);
     if (n < 0) return;
     if (n > (int)sizeof(buf) - 1) n = sizeof(buf) - 1;
+#if HANG_LOG
+    hanglog_line(buf);
+#endif
 
 #if defined(DBG_UART_ENABLED) && defined(PICO_DEFAULT_UART)
     for (int i = 0; i < n; i++) {
