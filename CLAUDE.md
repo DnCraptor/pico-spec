@@ -225,8 +225,8 @@ On RP2350, UART TX available via two funcsel:
 | 17 | — | FREE | |
 | 18 | SD MOSI | FIXED | SPI1 PCB |
 | 19 | SD MISO | FIXED | SPI1 PCB |
-| 20 | LOAD_WAV_PIO / NES_DATA | REASSIGN | No USE_NESPAD |
-| 21 | MIDI_TX / NES_DATA2 | REASSIGN | **BUG: GPIO 21 odd = UART RX, not TX! MIDI broken** |
+| 20 | MIDI_TX / LOAD_WAV_PIO / NES_DATA | REASSIGN | Mutually exclusive, as GP22 on MURM. No USE_NESPAD |
+| 21 | NES_DATA2 | REASSIGN | odd = UART RX only |
 | 22 | SD CS | FIXED | SPI1 PCB |
 | 23 | — | FREE | |
 | 24 | — | FREE | |
@@ -320,14 +320,14 @@ On RP2350, UART TX available via two funcsel:
 |-------|-----|------|-------|----------|------|------|--------|
 | MURM2 | RP2350A | 0-29 | 15 | 9 | 5 | OK (GPIO 22) | **Conflict with PSRAM** (CLK=20, LAT=21) |
 | PICO_PC | RP2350A | 0-29 | 13 | 10 | 6 | OK (GPIO 26) | OK |
-| PICO_DV | RP2350 | 0-29,47 | 14 | 8 | 9 | **BUG** (GPIO 21=RX!) | Conflict with display (8,9) |
+| PICO_DV | RP2350 | 0-29,47 | 14 | 8 | 9 | OK (GPIO 20) | Conflict with display (8,9) |
 | ZERO | RP2040 | 0-28 | 16 | 8 | 5 | N/A (RP2040) | OK |
 | ZERO2 | RP2350B | 0-47 | 14 | 12 | 22 | OK (GPIO 22) | Disabled |
 | MURM | RP2040 | 0-28 | 18 | 10 | 0 | N/A (RP2040) | OK |
 
 ### Known bugs and conflicts
 
-1. **PICO_DV MIDI_TX_PIN=21** — odd GPIO, hardware UART1 RX not TX. MIDI broken. Fix: move to GPIO 20
+1. PICO_DV MIDI TX moved from GPIO 21 (RX only in hardware) to GPIO 20 — not hw-tested
 2. **MURM2 NESPAD vs PSRAM** — NES_CLK=20, NES_LAT=21 overlap PSRAM_MOSI=20, PSRAM_MISO=21. Cannot coexist
 3. **PICO_DV NESPAD vs Display** — NES_CLK=8, NES_LAT=9 inside display range (6-13). USE_NESPAD correctly not set
 4. **MURM2/MURM MIDI_TX=LOAD_WAV_PIO=22** — mutually exclusive features on same pin. Handled in code (warning in messages.h)
@@ -645,6 +645,27 @@ damage offset** (Black Raven: ±10 in 2-byte compare units = ±20 bytes).
   size is deliberate; 4 bytes added there is 8 KB of SRAM. Block size is what the
   current `MEM_PG_CNT` needs, capped at 4 KB (a flat 4 KB block was a net heap LOSS
   at the default 64 pages).
+
+## Backported from pico-speccy (2026-12) — builds only, NOT hw-tested in this tree
+
+The downstream (github.com/DnCraptor/pico-speccy, RP2350 only) has another history and
+directory layout: port commit by commit, never merge. The commit messages here name
+the source commits.
+
+- **Tape SAVE**: the SA-BYTES trap (`Z80_JLS.cpp`, PC 0x04D4, HL = the ROM's leader length)
+  appends blocks to `/saved.tap`. No card → `Tape::Save()` returns false and the ROM saves
+  as sound. The tape in the deck is never written.
+- **Mouse port #FADF** is the same on every machine: bits 0-2 = R/L/M, bit 3 = 1, bits 4-7 =
+  wheel counter. The counter powers up at 0x0F so that an untouched mouse reads 0xFF;
+  software takes any other idle value for a pressed button.
+- **USB mice and pads** are decoded by their report descriptor (`HidMouseLayout.h`,
+  `HidPadLayout.h`, host tests in `tools/hid_*_layout_test.cpp`). Pad layouts live in a pool
+  (`PAD_SLOTS`: 2 on RP2040), not one per HID instance — RAM.
+- **Vendored TinyUSB** carries one more `PICO-SPEC PATCH` set (hub.c, usbh.c, usbh.h):
+  enumeration retries, a watchdog and the port-power wait behind a hub.
+- **ZIP temp file**: `/tmp/.zip_extract.<ext>` may be mounted. `cleanup()` skips a busy one;
+  its owner is released right before the unlink/rename, not earlier.
+- **RP2040 leaves out**: DivMMC, the КР580ВИ53 sound of the Byte, everything already RP2350-only.
 
 ## Tools
 

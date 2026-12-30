@@ -650,7 +650,8 @@ ELSEIF(PICO_DV)
         set(MIDI_TX_PIN 255) # GP21 taken by UART → use FREE pin
     else()
         set(PICO_DV_LOAD_WAV_PIO 20)
-        set(MIDI_TX_PIN 21)
+        # GP21 is RX in hardware; GP20 = UART1 TX, shared with the WAV input like on MURM
+        set(MIDI_TX_PIN 20)
     endif()
     target_compile_definitions(${PROJECT_NAME} PRIVATE
         $<$<BOOL:${PICO_DV_DBG_UART}>:PICO_DEFAULT_UART=1>

@@ -92,6 +92,9 @@ private:
 
     static int mmc_read_index;
     static int mmc_write_index;
+    // Response phase of a written block: -1 none, 0 token due, 1 busy, 2 ready again
+    static int mmc_wr_resp;
+    static uint8_t mmcWriteResponse();
     static int mmc_csd_index;
     static int mmc_cid_index;
     static int mmc_ocr_index;

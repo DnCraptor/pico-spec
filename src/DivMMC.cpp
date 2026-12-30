@@ -75,6 +75,7 @@ bool DivMMC::mmc_cs_active = false;
 int DivMMC::mmc_read_index = -1;
 static bool mmc_read_cont = false;   // CMD18: past the first block (no R1 in the gap)
 int DivMMC::mmc_write_index = -1;
+int DivMMC::mmc_wr_resp = -1;
 int DivMMC::mmc_csd_index = -1;
 int DivMMC::mmc_cid_index = -1;
 int DivMMC::mmc_ocr_index = -1;
@@ -383,6 +384,7 @@ void DivMMC::reset() {
     mmc_cs_active = false;
     mmc_read_index = -1;
     mmc_write_index = -1;
+    mmc_wr_resp = -1;
     mmc_csd_index = -1;
     mmc_cid_index = -1;
     mmc_ocr_index = -1;
@@ -683,9 +685,19 @@ void DivMMC::mmc_cs(uint8_t value) {
     mmc_index_command = 0;
     mmc_read_index = -1;
     mmc_write_index = -1;
+    mmc_wr_resp = -1;
     mmc_csd_index = -1;
     mmc_cid_index = -1;
     mmc_ocr_index = -1;
+}
+
+// What a card sends after it has taken a data block: the data-response token
+// (0x05 = accepted), MISO low while it programs, then 0xFF for ever. Drivers wait for
+// both edges, so the sequence has to end, and end at 0xFF.
+uint8_t DivMMC::mmcWriteResponse() {
+    const uint8_t v = (mmc_wr_resp == 0) ? 0x05 : (mmc_wr_resp == 1) ? 0x00 : 0xFF;
+    if (mmc_wr_resp < 2) mmc_wr_resp++;
+    return v;
 }
 
 // Port 0xEB read — SD protocol response
@@ -697,6 +709,10 @@ uint8_t DivMMC::mmc_read() {
     if ((mmc_r1 & 1) == 0) {
         return mmc_r1;
     }
+
+    // A written block's response outranks the command latch, which is released as soon
+    // as the block's CRC bytes are in.
+    if (mmc_wr_resp >= 0) return mmcWriteResponse();
 
     uint8_t value = 0xFF;
 
@@ -820,13 +836,13 @@ uint8_t DivMMC::mmc_read() {
             }
             return 0xFF;
 
-        case 0x58: // CMD24 WRITE_BLOCK
+        case 0x58: // CMD24 WRITE_BLOCK — R1, then an idle bus until the block is in; the
+                   // data response comes from mmcWriteResponse. It used to be 0x05 for
+                   // ever: a driver polling for 0xFF after a write hung (Wild Commander).
             if (mmc_write_index >= 0) {
                 if (mmc_write_index == 0) value = 0xFF;       // NCR
                 if (mmc_write_index == 1) value = 0;           // R1
-                if (mmc_write_index == 2) value = 0xFF;
-                if (mmc_write_index == 3) value = 0xFF;
-                if (mmc_write_index >= 4) value = 0x05;        // Data accepted
+                if (mmc_write_index >= 2) value = 0xFF;        // idle until the block is in
                 mmc_write_index++;
                 return value;
             }
@@ -882,6 +898,7 @@ void DivMMC::mmc_write(uint8_t value) {
         if ((value & 0xC0) != 0x40) return;
         // Receive command byte
         mmc_last_command = value;
+        mmc_wr_resp = -1;
         mmc_index_command++;
         return;
     }
@@ -997,7 +1014,10 @@ void DivMMC::mmc_write(uint8_t value) {
                     mmc_sector_buf_addr = mmc_write_address;
                 }
             }
-            // After gap byte and data token, receive 512 data bytes
+            // Any number of 0xFF gap bytes may precede the 0xFE data token: hold the index
+            // until it arrives, or the whole block lands shifted by one.
+            if (mmc_index_command == WRITE_BLOCK_OFFSET + 1 && value != 0xFE) break;
+            // After the data token, receive 512 data bytes
             if (mmc_index_command >= WRITE_BLOCK_OFFSET + 2 &&
                 mmc_index_command <= WRITE_BLOCK_OFFSET + 2 + 511) {
                 int byte_idx = mmc_index_command - (WRITE_BLOCK_OFFSET + 2);
@@ -1016,6 +1036,13 @@ void DivMMC::mmc_write(uint8_t value) {
                 } else {
                     flushWriteBuffer();
                 }
+                mmc_wr_resp = 0;              // the data-response token is now due
+            } else if (mmc_index_command >= WRITE_BLOCK_OFFSET + 2 + 514) {
+                // Both CRC bytes are in: release the parser, or a driver that keeps CS
+                // asserted across commands is not heard until the next CS edge.
+                mmc_index_command = 0;
+                mmc_last_command = 0;
+                mmc_write_index = -1;
             }
             #undef WRITE_BLOCK_OFFSET
             break;
@@ -1300,6 +1327,7 @@ void DivMMC::zc_init() {
     mmc_cs_active = false;
     mmc_read_index = -1;
     mmc_write_index = -1;
+    mmc_wr_resp = -1;
     mmc_csd_index = -1;
     mmc_cid_index = -1;
     mmc_ocr_index = -1;

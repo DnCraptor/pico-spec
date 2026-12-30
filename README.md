@@ -59,6 +59,8 @@ Best performance for case Pimoroni "Pico Plus 2" is used.
 - Dual keyboard support: you can connect two devices: first using PS/2 protocol and second using USB at the same time.
 - PS/2 Joystick emulation (Cursor, Sinclair, Kempston and Fuller).
 - Two real joysticks support (Up to 8 button joysticks).
+- SAVE from BASIC appends to `/saved.tap` on the SD card (48K ROM routine); without a card it goes out as sound.
+- Kempston mouse with wheel and middle button (USB).
 - USB HID gamepad support: XInput (Xbox 360/One), DualShock 4 (PS4), DualSense (PS5), generic HID gamepads with auto-detected report descriptors and analog trigger support.
 - Emulation of Betadisk interface with four drives and TRD, SCL, UDI, FDI (read and write) and TD0 (Teledisk, read-only) support. Fast and realtime modes. Per-drive Write Protect, inline drive status in the Drives menu, F5 slot-picker popup (F2 toggle WP, F8 eject) when mounting from the file browser.
 - FDI copy protection: sectors that were physically damaged on the original floppy stay damaged — a write lands only up to the damaged spot and the CRC error never heals, so protections that write a pattern and look for where it breaks (Чёрный Ворон / Black Raven) load. The damage position is derived from the image itself, no extra files needed (RP2350 only).
@@ -201,10 +203,10 @@ The MIDI TX pin is configured per board in `CMakeLists.txt` via `MIDI_TX_PIN`. D
 |-------|-------------|
 | Murmulator | 22 |
 | Waveshare PiZero | 26 |
-| Pimoroni Pico DV | 21 |
+| Pimoroni Pico DV | 20 |
 | Olimex RP2040-PICO-PC | 22 |
 
-**Note:** On Murmulator boards, MIDI TX and real tape input share the same pin (GPIO 22). When MIDI is enabled, real tape loading is disabled. Disable MIDI in the menu to use real tape input.
+**Note:** On Murmulator boards (GPIO 22) and Pico DV (GPIO 20), MIDI TX and real tape input share the same pin. When MIDI is enabled, real tape loading is disabled. Disable MIDI in the menu to use real tape input.
 
 ### Connecting to Raspberry Pi 3/4 as MIDI Host
 
