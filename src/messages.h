@@ -1417,7 +1417,8 @@ static const char *MENU_ISSUE2[2] = { "48K Issue 2\n", "48K Issue 2\n"};
 	"Pentagon 1024K\t>\n"\
 	"Byte\t>\n"\
 	"Murmuzavr mode\t>\n"\
-	"Profi\t>\n"
+	"Profi\t>\n"\
+	"Leningrad\t>\n"
 #else
 #define MENU_ARCHS \
     "Spectrum 48K\t>\n"\
@@ -1428,7 +1429,8 @@ static const char *MENU_ISSUE2[2] = { "48K Issue 2\n", "48K Issue 2\n"};
 	"Byte\t>\n"\
 	"Murmuzavr mode\t>\n"\
 	"Profi\t>\n"\
-	"ALF TV GAME\n"
+	"ALF TV GAME\n"\
+	"Leningrad\t>\n"
 #endif
 static const char *MENU_ARCH[2] = { MENU_ARCH_EN MENU_ARCHS, MENU_ARCH_ES MENU_ARCHS };
 
@@ -1437,13 +1439,15 @@ static const char *MENU_ARCH[2] = { MENU_ARCH_EN MENU_ARCHS, MENU_ARCH_ES MENU_A
 // 48K boots by luck (writes to 0xC000-0xFFFF silently drop, reads from bootrom).
 // 128K/Pentagon do real paging → NULL deref → Z80 loops on junk → hang.
 #define MENU_ARCHS_NO_SD \
-    "Spectrum 48K\t>\n"
+    "Spectrum 48K\t>\n"\
+	"Leningrad\t>\n"
 #else
 #define MENU_ARCHS_NO_SD \
     "Spectrum 48K\t>\n"\
     "Spectrum 128K\t>\n"\
 	"Pentagon 128K\t>\n"\
-	"ALF TV GAME\n"
+	"ALF TV GAME\n"\
+	"Leningrad\t>\n"
 #endif
 static const char *MENU_ARCH_NO_SD[2] = { MENU_ARCH_EN MENU_ARCHS_NO_SD, MENU_ARCH_ES MENU_ARCHS_NO_SD };
 
@@ -1543,6 +1547,9 @@ static const char *MENU_MURMUZAVR_NONE[2] = { MENU_MURMUZAVR_NONE_EN, MENU_MURMU
 	"128K + Mr Gluk Reset Srvs\n"\
 	"COBMECT. Mode\n"
 static const char *MENU_ROMSBYTE[2] = { MENU_ROMSBYTE_EN, MENU_ROMSBYTE_ES };
+
+#define MENU_LENINGRADS "Leningrad-1\n" "Leningrad-2\n"
+static const char *MENU_LENINGRAD[2] = { MENU_ARCH_EN MENU_LENINGRADS, MENU_ARCH_ES MENU_LENINGRADS };
 
 static const char *MENU_BYTE_COBMECT_MODE[2] = { "COBMECT. Mode\n", "COBMECT. Mode\n" };
 

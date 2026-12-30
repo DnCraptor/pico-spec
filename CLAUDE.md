@@ -669,6 +669,26 @@ the source commits.
   its owner is released right before the unlink/rename, not earlier.
 - **RP2040 leaves out**: DivMMC, the КР580ВИ53 sound of the Byte, everything already RP2350-only.
 
+## Leningrad-1 / Leningrad-2 (`src/Leningrad.*`) — ported from pico-speccy, NOT hw-tested
+
+48K romsets `"48Klen1"` / `"48Klen2"` on the stock Sinclair ROM, last row of the Machine
+menu (all variants, RP2040 included). The facts and constants are in `Leningrad.h`.
+
+- `Leningrad::apply()` (from `CPU::updateStatesInFrame`) derives the `g_len_*` bytes the
+  hot paths test. `Leningrad::model()` compares strings: cold paths only.
+- **/WAIT is tested in four places**: `Z80Ops::fetchOpcode`, the inline fetch in
+  `Z80::exec_nocheck` (runs most of the frame), `Z80Ops::peek8/peek16` and the `PEEK8`
+  macro in Z80_JLS.cpp. `CPU::FlushOnHalt` aligns the HALT cycles.
+- **Leningrad-1's bottom border is the first ~48 lines of the NEXT frame**: the border
+  machine is cyclic (`lenBandDone`, `VIDEO::lenBorderRearm`), the last paper line is
+  finished in EndFrame (`lenFinishPaper`). `lastBrdTstate` is unsigned and compared with
+  `<= CPU::tstates`: a negative re-arm value would stop the border for ever.
+- Differences from pico-speccy: a band painted past the frame end parks in `Border_Blank`
+  (there it restarts the top border, which repaints the whole border on every change under
+  turbo); the glitch pass is its own renderer (`VIDEO::MainScreen_Len`) picked by
+  `MainScreen_Blank`, so other machines pay one test per line; ULA timing Early/Late is
+  forced to Early.
+
 ## Tools
 
 - `tools/z80disasm.py` — Z80 disassembler (pure Python3, no deps)

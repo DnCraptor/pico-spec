@@ -31,6 +31,7 @@ To Contact the dev team you can write to zxespectrum@gmail.com or
 visit https://zxespectrum.speccy.org/contacto
 
 */
+#include <algorithm>
 #include <malloc.h>
 #include <hardware/watchdog.h>
 #include <hardware/uart.h>
@@ -5255,6 +5256,9 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                     size_t p = arch_menu.find(profi_line);
                     if (p != string::npos) arch_menu.erase(p, profi_line.size());
                 }
+                // Leningrad is the last row of every variant, so its number depends on
+                // what was stripped above (line 0 is the title).
+                const uint8_t len_row = std::count(arch_menu.begin(), arch_menu.end(), '\n') - 1;
                 while (1) {
                     menu_level = 1;
                     uint8_t arch_num = menuRun(arch_menu.c_str());
@@ -5262,7 +5266,21 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                         string arch = Config::arch;
                         string romset = Config::romSet;
                         uint8_t opt2 = 0;
-                        if (arch_num == 1) { // 48K
+                        if (arch_num == len_row) { // Leningrad-1 / -2: 48K romsets (Leningrad.h)
+                            menu_level = 2;
+                            menu_curopt = 1;
+                            menu_saverect = true;
+                            opt2 = menuRun(MENU_LENINGRAD[Config::lang]);
+                            if (opt2) {
+                                arch = "48K";
+                                romset = opt2 == 1 ? "48Klen1" : "48Klen2";
+                                menu_curopt = opt2;
+                                menu_saverect = false;
+                            } else {
+                                menu_curopt = 1;
+                                menu_level = 2;
+                            }
+                        } else if (arch_num == 1) { // 48K
                             menu_level = 2;
                             menu_curopt = 1;
                             menu_saverect = true;

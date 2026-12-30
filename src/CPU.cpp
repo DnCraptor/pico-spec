@@ -34,6 +34,7 @@ visit https://zxespectrum.speccy.org/contacto
 */
 
 #include "CPU.h"
+#include "Leningrad.h"
 #include "ESPectrum.h"
 #include "MemESP.h"
 #include "Ports.h"
@@ -103,6 +104,11 @@ void CPU::updateStatesInFrame() {
             statesInFrame = TSTATES_PER_FRAME_BYTE;
             IntStart = INT_START48;
             IntEnd = INT_END_BYTE48;
+        } else if (const int len = Leningrad::model()) {
+            // The 48K frame with the board's own INT pulse; no ULA, so no Early/Late.
+            IntStart = 0;
+            IntEnd = len == 1 ? Leningrad::kIntLen1 : Leningrad::kIntLen2;
+            CPU::latetiming = 0;
         }
     } else if (Config::arch == "128K" || Z80Ops::isALF) {
         statesInFrame = TSTATES_PER_FRAME_128;
@@ -132,6 +138,7 @@ void CPU::updateStatesInFrame() {
         IntEnd <<= m;
     }
     stFrame = statesInFrame - IntEnd;
+    Leningrad::apply();     // its /WAIT alignment is off under turbo
 }
 
 void CPU::reset() {
@@ -145,7 +152,7 @@ void CPU::reset() {
 #endif
     if (Config::arch == "48K") {
         Z80Ops::isByte = (Config::romSet48 == "48Kby");
-        Ports::getFloatBusData = &Ports::getFloatBusData48;
+        Ports::getFloatBusData = Leningrad::model() ? &Ports::getFloatBusDataLen : &Ports::getFloatBusData48;
         Z80Ops::is48 = true;
         Z80Ops::is128 = false;
         Z80Ops::isPentagon = false;
@@ -357,6 +364,9 @@ IRAM_ATTR void CPU::FlushOnHalt() {
 
             // Flush the rest of frame
             uint32_t pre_tstates = tstates;
+            // Leningrad /WAIT: the first NOP cycle of a HALT in RAM lands on the board's
+            // slot (+1 T at most), the 4 T cycles after it stay there.
+            if (g_len_m1 && page && (pre_tstates & 1) == (uint32_t)(g_len_m1 - 1)) pre_tstates++;
             while (VIDEO::Draw != &VIDEO::Blank)
                 VIDEO::Draw(VIDEO::tStatesPerLine, false);
             tstates = pre_tstates;
@@ -391,6 +401,9 @@ IRAM_ATTR void CPU::FlushOnHalt() {
 
 // Read byte from RAM
 IRAM_ATTR uint8_t Z80Ops::peek8(uint16_t address) {
+    // Leningrad-2 /WAIT on a RAM read (Leningrad.h).
+    if (__builtin_expect(g_len_rd != 0, 0) && (address & 0xC000) && (CPU::tstates & 1) == (uint32_t)(g_len_rd - 1))
+        VIDEO::Draw(1, false);
     VIDEO::Draw(3, MemESP::ramContended[address >> 14]);
     return MemESP::readbyte(address);
 }
@@ -405,6 +418,9 @@ IRAM_ATTR uint8_t Z80Ops::fetchOpcode() {
     dbg_last_pc = pc;
 #endif
     uint8_t pg = pc >> 14;
+    // Leningrad /WAIT on an M1 from RAM (Leningrad.h); exec_nocheck has the same test.
+    if (__builtin_expect(g_len_m1 != 0, 0) && pg && (CPU::tstates & 1) == (uint32_t)(g_len_m1 - 1))
+        VIDEO::Draw(1, false);
     VIDEO::Draw_Opcode(MemESP::ramContended[pg]);
 #if !PICO_RP2040
     if (DivMMC::enabled) {
@@ -504,7 +520,8 @@ IRAM_ATTR uint16_t Z80Ops::peek16(uint16_t address) {
 
     uint8_t page = address >> 14;
 
-    if (page == ((address + 1) >> 14)) {    // Check if address is between two different pages
+    // Leningrad-2: each half is its own read cycle with its own /WAIT.
+    if (page == ((address + 1) >> 14) && __builtin_expect(g_len_rd == 0, 1)) {    // Check if address is between two different pages
 
         if (MemESP::ramContended[page]) {
             VIDEO::Draw(3, true);

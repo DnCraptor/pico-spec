@@ -21,7 +21,7 @@ Best performance for case Pimoroni "Pico Plus 2" is used.
 
 ## Features
 
-- ZX Spectrum 48K, 128K, Pentagon 128k/512k/1024k, Profi 1024K, Byte and ALF TV Game. 100% cycle accurate emulation.
+- ZX Spectrum 48K, 128K, Pentagon 128k/512k/1024k, Profi 1024K, Byte, Leningrad-1/-2 and ALF TV Game. 100% cycle accurate emulation.
 - State of the art Z80 emulation (Authored by [José Luis Sánchez](https://github.com/jsanchezv/z80cpp))
 - Selectable Sinclair 48K, Sinclair 128K and Amstrad +2 english and spanish ROMs. Byte and ALF TV Game - russian ROMs, + Pentagons with Gluck services ROMs & selectable TR-DOS ROM (5.03 / 5.04TM / 5.05D / custom). Profi 1024K with selectable Karabas-Pro ROM sets (Original, ROMain boot menu, PQDOS, Flash Tool, FDImage).
 - Possibility of using custom ROM with easy flashing procedure from SD card.
@@ -104,6 +104,16 @@ Best performance for case Pimoroni "Pico Plus 2" is used.
 - 128K ROM + TR-DOS + Mr. Gluk Reset Service
 - Sovmest (COBMECT) Mode (more accurate emulation of a real ZX Spectrum 48/128)
 - Support for the KR580VI53 (a clone of the Intel 8253) three-channel timer
+
+## Leningrad-1 / Leningrad-2 Emulation Details
+
+Machine → Leningrad. Both are 48K clones on the stock Sinclair ROM, modelled after the boards' schematics; not checked on hardware yet.
+
+- 48K frame length, but no contention, floating bus or snow
+- Memory wait states of the real boards (off in turbo)
+- Leningrad-1: interrupt at the start of the bottom border, broken last pixel of each character cell, every OUT also reaches port #FE (AY and disk writes are visible and audible, as on the real board)
+- Leningrad-2: interrupt as on the 48K, #FE answers to ports with A0=0 or A5=0
+- To keep the machine after a restart, Preferred ROM for Spectrum 48K must be "Last used" (default)
 
 ## Installing
 

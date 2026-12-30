@@ -228,6 +228,12 @@ public:
 
   // Unified border functions (all models, all resolutions)
   static void TopBorder_Blank();
+  // Leningrad-1 (Leningrad.h): the bottom band is the first ~48 lines of the next
+  // frame, so EndFrame continues the border machine across the frame end instead of
+  // restarting it. walked = EndFrame ran DrawBorder().
+  static void lenBorderRearm(bool walked);
+  static void MainScreen_Len(unsigned int statestoadd, bool contended);
+  static bool len_glitch;   // Leningrad-1 running, set by Leningrad::apply()
   static void TopBorder();
   static void MiddleBorder();
   static void BottomBorder();

@@ -41,6 +41,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "CPU.h"
 #include "Config.h"
 #include "ESPectrum.h"
+#include "Leningrad.h"
 #include "FileUtils.h"
 #include "sdcard.h"
 #include "MemESP.h"
@@ -1034,7 +1035,8 @@ void ESPectrum::setup() {
 
   MemESP::ramContended[0] = false;
   MemESP::ramContended[1] = Config::arch == "P1024" || Config::arch == "P512" ||
-                                    Config::arch == "Pentagon" || Config::arch == "Profi"
+                                    Config::arch == "Pentagon" || Config::arch == "Profi" ||
+                                    Leningrad::model() // no ULA: CPU and video alternate slots
                                 ? false
                                 : true;
   MemESP::ramContended[2] = false;
@@ -1434,7 +1436,8 @@ void ESPectrum::reset(uint8_t romInUse) {
 
   MemESP::ramContended[0] = false;
   MemESP::ramContended[1] = Config::arch == "P1024" || Config::arch == "P512" ||
-                                    Config::arch == "Pentagon" || Config::arch == "Profi"
+                                    Config::arch == "Pentagon" || Config::arch == "Profi" ||
+                                    Leningrad::model() // no ULA: CPU and video alternate slots
                                 ? false
                                 : true;
   MemESP::ramContended[2] = false;

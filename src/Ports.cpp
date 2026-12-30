@@ -34,6 +34,7 @@ visit https://zxespectrum.speccy.org/contacto
 
 */
 
+#include "Leningrad.h"
 #include "Ports.h"
 #include "AySound.h"
 #include "SAASound.h"
@@ -282,6 +283,43 @@ void Ports::sndTraceDump() {
     Debug::log("%s\n", buf);
 }
 #endif
+
+// The ULA inserts wait states on its port only where there is a ULA.
+static inline __attribute__((always_inline)) bool ulaContends() {
+  return !(Z80Ops::isPentagon || Z80Ops::isProfi || g_len_fe);
+}
+
+// Leningrad has no ULA, hence no floating bus (Leningrad.h): Leningrad-1 answers every
+// odd port with its on-board Kempston, D5-D7 unconnected; Leningrad-2 has pull-ups.
+__attribute__((noinline)) uint8_t Ports::getFloatBusDataLen() {
+  if (g_len_fe != 1) return 0xFF;
+  return 0xE0 | (Config::joystick == JOY_KEMPSTON ? (port[Config::kempstonPort] & 0x1F) : 0);
+}
+
+// The board's partial decode clocks the #FE latch on some odd ports too: the
+// border/beeper half of the ULA write, on top of whatever card the port also reaches.
+__attribute__((noinline)) void Ports::leningradFe(uint8_t data) {
+  port254 = data;
+  if (VIDEO::borderColor != (data & 0x07)) {
+    VIDEO::brdChange = true;
+    VIDEO::DrawBorder();
+    VIDEO::borderColor = data & 0x07;
+#if !PICO_RP2040
+    if (VIDEO::ulaplus_enabled)
+      VIDEO::ulaPlusUpdateBorder();
+    else
+#endif
+      VIDEO::updateBorderBrd();
+  }
+  const int bit = Config::tape_player
+      ? (Tape::tapeEarBit ? 255 : 0)
+      : speaker_values[((data >> 2) & 0x04) | (Tape::tapeEarBit << 1) | ((data >> 3) & 0x01)];
+  if (bit != ESPectrum::lastaudioBit) {
+    ESPectrum::BeeperGetSample();
+    ESPectrum::lastaudioBit = bit;
+    LED::touchW(LED::BEEPER);
+  }
+}
 
 IRAM_ATTR uint8_t Ports::getFloatBusData48() {
 
@@ -629,7 +667,7 @@ IRAM_ATTR uint8_t Ports::input(uint16_t address) {
 #endif
   // ULA PORT
   if ((address & 0x0001) == 0) {
-    VIDEO::Draw(3, !(Z80Ops::isPentagon || Z80Ops::isProfi)); // I/O Contention (Late)
+    VIDEO::Draw(3, ulaContends()); // I/O Contention (Late)
     if (ia && p8 == 0xFE) {
       data = nes_pad2_for_alf(); // default port value is 0xFF.
     } else {
@@ -639,6 +677,7 @@ IRAM_ATTR uint8_t Ports::input(uint16_t address) {
         if ((portHigh & mask) != 0)
           data &= port[row];
       }
+      data &= g_len_kbmask; // Leningrad-2: D5 and D7 are grounded
 #if !PICO_RP2040
       // Profi extended keyboard: bit 5 of each standard row.
       // portHigh bit i set → row i is selected → AND extPort[i] with bit 5 only.
@@ -1440,7 +1479,7 @@ IRAM_ATTR uint8_t Ports::input(uint16_t address) {
       if (((p8 & 0x20) == 0) || (p8 == Config::kempstonPort)) {
         LED::touchR(LED::KEMPJOY);
         return ia ? (port[Config::kempstonPort] ^ 0xA0)
-                  : port[Config::kempstonPort];
+                  : (uint8_t)(port[Config::kempstonPort] | g_len_kemp_hi); // Leningrad-1: D5-D7 float high
       }
     }
 
@@ -1987,14 +2026,14 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
 #if !PICO_RP2040
       pitWrite(a8, data);
 #endif
-      VIDEO::Draw(3, !(Z80Ops::isPentagon || Z80Ops::isProfi)); // I/O Contention (Late)
+      VIDEO::Draw(3, ulaContends()); // I/O Contention (Late)
       return;
     }
     // The Byte fully decodes its output ports: only #FE reaches the border/beeper latch.
     // Its built-in test relies on it — the OUT (0),A phase markers must not repaint the
     // border.
     if (Z80Ops::isByte && a8 != 0xFE) {
-      VIDEO::Draw(3, !(Z80Ops::isPentagon || Z80Ops::isProfi)); // I/O Contention (Late)
+      VIDEO::Draw(3, ulaContends()); // I/O Contention (Late)
       return;
     }
     port254 = data;
@@ -2024,7 +2063,7 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
     // Found via FPGA48_2026.tap: its OTDR section writes arbitrary bytes to #FE.
     if (VIDEO::borderColor != (data & 0x07)) {
       VIDEO::brdChange = true;
-      if (!(Z80Ops::isPentagon || Z80Ops::isProfi))
+      if (ulaContends())
         // VIDEO::Draw(0, false); // Flush video rendering without adding contention
         VIDEO::Draw(0, true); // Apply contention to align border change with ULA character cell
       VIDEO::DrawBorder();
@@ -2057,11 +2096,13 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
         if (Tape::tapeStatus != TAPE_LOADING) ESPectrum::AYGetSample();
         chips[AySound::selected_chip]->setRegisterData(data);
       }
-      VIDEO::Draw(3, !(Z80Ops::isPentagon || Z80Ops::isProfi)); // I/O Contention (Late)
+      VIDEO::Draw(3, ulaContends()); // I/O Contention (Late)
       return;
     }
-    VIDEO::Draw(3, !(Z80Ops::isPentagon || Z80Ops::isProfi)); // I/O Contention (Late)
+    VIDEO::Draw(3, ulaContends()); // I/O Contention (Late)
   } else {
+    if (__builtin_expect(g_len_fe != 0, 0) && (g_len_fe == 1 || !(address & 0x20)))
+      leningradFe(data);
 #if !PICO_RP2040
     // ULA+ ports (odd addresses: 0xBF3B register select, 0xFF3B data)
     if (Config::ulaplus) {

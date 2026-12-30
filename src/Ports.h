@@ -54,6 +54,8 @@ public:
     static uint8_t (*getFloatBusData)();
     static uint8_t getFloatBusData48();
     static uint8_t getFloatBusData128();
+    static uint8_t getFloatBusDataLen();       // Leningrad-1/-2: no ULA (Leningrad.h)
+    static void leningradFe(uint8_t data);     // OUT to an odd port that clocks #FE
 
     static void FDDStep(bool force);
     static void dmaOutput(uint16_t address, uint8_t data);

@@ -34,6 +34,7 @@ visit https://zxespectrum.speccy.org/contacto
 */
 
 #include "Video.h"
+#include "Leningrad.h"
 #include "Debug.h"
 #include "Subsystem.h"
 #include "Buffer.h"
@@ -2218,6 +2219,12 @@ void VIDEO::Reset() {
             tStatesScreen = TS_SCREEN_48;
             tStatesBorder = isFullBorder ? (isFullBorder240 ? TS_BORDER_360x240 : TS_BORDER_360x288)
                           : is169 ? TS_BORDER_360x200 : TS_BORDER_320x240;
+            // Leningrad: the 48K raster at its own distance from the INT.
+            if (const int len = Leningrad::model()) {
+                const int d = len == 1 ? Leningrad::kPaperDelta1 : Leningrad::kPaperDelta2;
+                tStatesScreen += d;
+                tStatesBorder += d;
+            }
         }
         VsyncFinetune[0] = 0;
         VsyncFinetune[1] = 0;
@@ -2368,7 +2375,7 @@ void VIDEO::Reset() {
     memset((uint8_t *)VIDEO::dirty_lines,0x01,SPEC_H);
     #endif // DIRTY_LINES
 
-    VIDEO::snow_toggle = (Config::arch != "P1024" && Config::arch != "P512" && Config::arch != "Pentagon" && Config::arch != "Profi") ? Config::render : false;
+    VIDEO::snow_toggle = (Config::arch != "P1024" && Config::arch != "P512" && Config::arch != "Pentagon" && Config::arch != "Profi" && !Leningrad::model()) ? Config::render : false;
 
     if (VIDEO::snow_toggle) {
         Draw = &Blank_Snow;
@@ -2587,6 +2594,7 @@ IRAM_ATTR void VIDEO::MainScreen_Blank(unsigned int statestoadd, bool contended)
 #endif
 
         Draw = linedraw_cnt >= 176 && linedraw_cnt <= 191 ? Draw_OSD169 : MainScreen;
+        if (__builtin_expect(len_glitch, 0) && Draw == &MainScreen) Draw = &MainScreen_Len;
         Draw_Opcode = MainScreen_Opcode;
 
 
@@ -3028,6 +3036,35 @@ IRAM_ATTR void VIDEO::MainScreen_OSD(unsigned int statestoadd, bool contended) {
 
 IRAM_ATTR void VIDEO::MainScreen_Opcode(bool contended) { Draw(4,contended); }
 
+bool VIDEO::len_glitch = false;
+
+// Leningrad-1 "shift register glitch" (zxbyte.org/leningrad_video_out.htm par. 5): the
+// parallel-load strobe of the pixel shift register comes before the clock edge that
+// should shift out the last pixel of a byte, so that edge loads the next byte. Pixel 7
+// of cell N shows bit 7 of cell N+1 through cell N's attribute: a circle breaks at
+// every byte boundary, 6 pixel wide text is untouched. Cell 31 has no next load.
+// Done once a line, over the row MainScreen has just finished. Flash: this machine only.
+__attribute__((noinline)) void VIDEO::MainScreen_Len(unsigned int statestoadd, bool contended) {
+    MainScreen(statestoadd, contended);
+    if (coldraw_cnt < 32 || gigascreen_enabled) return;    // Gigascreen has blended the row already
+#if !PICO_RP2040
+    if (mode16col_enabled || (Config::timex_video && timex_mode != 0)) return;
+#endif
+    uint32_t* row = lineptr32 - 64;
+    const uint8_t* bmp = grmem + bmpOffset - 32;
+#if !PICO_RP2040
+    const uint8_t* att = dma_attr_override ? dma_attr_override : grmem + attOffset - 32;
+#else
+    const uint8_t* att = grmem + attOffset - 32;
+#endif
+    for (int n = 0; n < 31; n++) {
+        // FLASH is applied after the shift register: the borrowed bit takes this cell's.
+        const uint8_t a = att[n];
+        const uint8_t g = ((bmp[n] & 0xFE) | (bmp[n + 1] >> 7)) ^ (-((a & flashing) >> 7));
+        row[2 * n + 1] = AluByte[g & 0xF][a];
+    }
+}
+
 // ----------------------------------------------------------------------------------
 // ULA cycle perfect emulation with snow effect support
 // ----------------------------------------------------------------------------------
@@ -3303,7 +3340,20 @@ IRAM_ATTR void VIDEO::Blank_Opcode(bool contended) { CPU::tstates += 4; }
 IRAM_ATTR void VIDEO::Blank_Snow(unsigned int statestoadd, bool contended) { CPU::tstates += statestoadd; }
 IRAM_ATTR void VIDEO::Blank_Snow_Opcode(bool contended) { CPU::tstates += 4; }
 
+// Leningrad-1: the last paper line ends ~4 T past the frame end (kPaperDelta1).
+// Finish it without moving the CPU clock. Only that line: a paused machine or a
+// breakpoint gets here in mid-frame and must not have the paper drawn over.
+static __attribute__((noinline)) void lenFinishPaper() {
+    if (linedraw_cnt != lin_end2 - 1) return;
+    const uint32_t pre = CPU::tstates;
+    for (int i = 0; i < 4 && VIDEO::Draw != &VIDEO::Blank; i++)
+        VIDEO::Draw(VIDEO::tStatesPerLine, false);
+    CPU::tstates = pre;
+}
+
 IRAM_ATTR void VIDEO::EndFrame() {
+
+    if (__builtin_expect(g_len_wrap, 0)) lenFinishPaper();
 
     linedraw_cnt = lin_end;
 
@@ -3625,14 +3675,17 @@ IRAM_ATTR void VIDEO::EndFrame() {
     ds80_carve240  = (int)vga.yres < 288;
 #endif
 
+    bool brdWalked = false;     // DrawBorder() ran at this frame end (lenBorderRearm)
     if (!skipFrame) {
         if (brdChange || brdGigascreenChange) {
             DrawBorder();
+            brdWalked = true;
             brdnextframe = true;
             brdGigascreenChange = false;
         } else {
             if (brdnextframe) {
                 DrawBorder();
+                brdWalked = true;
                 brdnextframe = false;
             }
         }
@@ -3640,12 +3693,14 @@ IRAM_ATTR void VIDEO::EndFrame() {
         brdGigascreenChange = false;
     }
 
-    // Restart border drawing (single TopBorder_Blank for all models)
-    if (skipFrame)
-        DrawBorder = &Border_Blank;
-    else
-        DrawBorder = &TopBorder_Blank;
-    lastBrdTstate = tStatesBorder;
+    // Restart border drawing (single TopBorder_Blank for all models; the
+    // Leningrad-1 machine runs on into the next frame, see lenBorderRearm)
+    if (!skipFrame && __builtin_expect(g_len_wrap, 0)) {
+        lenBorderRearm(brdWalked);
+    } else {
+        DrawBorder = skipFrame ? &Border_Blank : &TopBorder_Blank;
+        lastBrdTstate = tStatesBorder;
+    }
     brdChange = false;
 
 #if !PICO_RP2040
@@ -3719,6 +3774,8 @@ void VIDEO::RedrawPausedFrame() {
     // Full border repaint: with tstates at end-of-frame the border state machine
     // walks Top→Middle→Bottom→Blank in one call, preserving the stats carve-outs.
     CPU::tstates = CPU::statesInFrame;
+    // Leningrad-1: the bottom band lies past the frame end; one line more parks the machine.
+    if (g_len_wrap) CPU::tstates += ((int)vga.yres - lin_end2 + 1) * tStatesPerLine;
     lastBrdTstate = tStatesBorder;
     DrawBorder = &TopBorder_Blank;
     DrawBorder();
@@ -4084,6 +4141,54 @@ IRAM_ATTR void VIDEO::MiddleBorder() {
     }
 }
 
+// The bottom band is done. Every machine parks here, except the Leningrad-1, whose
+// band is the start of the NEXT frame: its border machine is cyclic. Flash.
+static __attribute__((noinline)) void lenBandDone() {
+    // A band painted past the frame end (RedrawPausedFrame, the second half of a turbo
+    // frame) parks like everywhere else, or the walk would start the same frame again;
+    // EndFrame re-arms it. The test is against the unscaled frame: the border
+    // constants do not follow turbo.
+    if (VIDEO::lastBrdTstate >= (CPU::statesInFrame >> ESPectrum::multiplicator)) {
+        VIDEO::DrawBorder = &VIDEO::Border_Blank;
+        return;
+    }
+    // The band of THIS frame: the catch-up goes on into the top border.
+    VIDEO::lastBrdTstate = VIDEO::tStatesBorder;
+    VIDEO::DrawBorder = &VIDEO::TopBorder_Blank;
+    VIDEO::DrawBorder();
+}
+
+static inline __attribute__((always_inline)) void borderBandDone() {
+    if (__builtin_expect(g_len_wrap, 0)) lenBandDone();
+    else VIDEO::DrawBorder = &VIDEO::Border_Blank;
+}
+
+// EndFrame's "restart border drawing" for the Leningrad-1: the machine was either
+// walked to the frame end (keep its state, wrap its clock) or is stale (re-arm it at
+// the band's start, T ~ 0 of the new frame).
+__attribute__((noinline)) void VIDEO::lenBorderRearm(bool walked) {
+    // A one-off repaint (brdnextframe: reset, menu exit) starts at the top border and
+    // ends right where the band begins; ask for one more walk, once.
+    static bool chained = false;
+    if (walked && !brdnextframe) {
+        chained = !chained;
+        brdnextframe = chained;
+    }
+    if (walked && DrawBorder != &Border_Blank && lastBrdTstate >= CPU::statesInFrame) {
+        lastBrdTstate -= CPU::statesInFrame;
+        return;
+    }
+    Select_Update_Border();
+    brdlin_cnt = lin_end2;
+    brdcol_cnt = brdcol_start;
+    brdptr16 = (uint16_t *)(vga.frameBuffer[lin_end2]);
+    prevBrdptr8 = vga.prevFrameBuffer ? prevRowBorder(lin_end2) : (uint8_t *)brdptr16;
+    DrawBorder = Draw_OSD43;
+    // Unsigned and compared with <=, so a negative start (it is ~ -8 T) must be clamped.
+    const int32_t t = tStatesBorder + lin_end2 * tStatesPerLine - (int32_t)CPU::statesInFrame;
+    lastBrdTstate = t > 0 ? (uint32_t)t : 0u;
+}
+
 IRAM_ATTR void VIDEO::BottomBorder() {
     while (lastBrdTstate <= CPU::tstates) {
         if (brdcol_cnt < brdcol_retrace) {
@@ -4108,7 +4213,7 @@ IRAM_ATTR void VIDEO::BottomBorder() {
             brdcol_cnt = brdcol_start;
             lastBrdTstate += tStatesPerLine - brdcol_end;
             if (brdlin_cnt == (int)vga.yres) {
-                DrawBorder = &Border_Blank;
+                borderBandDone();
                 return;
             }
             brdptr16 = (uint16_t *)(vga.frameBuffer[brdlin_cnt]);
@@ -4147,7 +4252,7 @@ IRAM_ATTR void VIDEO::BottomBorder_OSD() {
             brdcol_cnt = brdcol_start;
             lastBrdTstate += tStatesPerLine - brdcol_end;
             if (brdlin_cnt == (int)vga.yres) {
-                DrawBorder = &Border_Blank;
+                borderBandDone();
                 return;
             }
             brdptr16 = (uint16_t *)(vga.frameBuffer[brdlin_cnt]);

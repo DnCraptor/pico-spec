@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <algorithm>
 
+#include "Leningrad.h"
 #include "Z80_JLS/z80.h"
 #include "Ports.h"
 #include "Video.h"
@@ -47,9 +48,15 @@
 
 uint8_t page;
 
+// Leningrad-2 /WAIT on a RAM read (Leningrad.h). Out of line: PEEK8 is expanded ~50 times.
+static __attribute__((noinline)) void lenReadWait(uint8_t pg) {
+    if (pg && (CPU::tstates & 1) == (uint32_t)(g_len_rd - 1)) VIDEO::Draw(1, false);
+}
+
 #if !PICO_RP2040
 #define PEEK8(result,address) \
  page = address >> 14; \
+ if (__builtin_expect(g_len_rd != 0, 0)) lenReadWait(page); \
  VIDEO::Draw(3,MemESP::ramContended[page]); \
  if (page == 0 && MemESP::divmmc_mapped) \
      result = ((address) < 0x2000) ? MemESP::page0_lo[address] : MemESP::page0_hi[(address) & 0x1FFF]; \
@@ -58,6 +65,7 @@ uint8_t page;
 #else
 #define PEEK8(result,address) \
  page = address >> 14; \
+ if (__builtin_expect(g_len_rd != 0, 0)) lenReadWait(page); \
  VIDEO::Draw(3,MemESP::ramContended[page]); \
  result = MemESP::romPeek(page, MemESP::ramCurrent[page], (address) & 0x3fff);
 #endif
@@ -1300,6 +1308,10 @@ IRAM_ATTR void Z80::exec_nocheck() {
         if (nbp > 0 && Config::hasBreakPoint(REG_PC, Config::BP_PC)) return;
 
         uint8_t pg = REG_PCh >> 6;
+        // Leningrad /WAIT (Leningrad.h): this fetch runs most of the frame, so the
+        // alignment is needed here as well as in Z80Ops::fetchOpcode().
+        if (__builtin_expect(g_len_m1 != 0, 0) && pg && (CPU::tstates & 1) == (uint32_t)(g_len_m1 - 1))
+            VIDEO::Draw(1, false);
         VIDEO::Draw_Opcode(MemESP::ramContended[pg]);
 #if !PICO_RP2040
         if (DivMMC::enabled) {
