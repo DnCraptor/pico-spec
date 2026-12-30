@@ -226,6 +226,7 @@ void process_kbd_report(
 );
 
 static void process_mouse_report(hid_mouse_report_t const * report, uint16_t len);
+static void kbd_detach(void);
 static void process_generic_report(uint8_t dev_addr, uint8_t instance, uint8_t const* report, uint16_t len);
 static void process_hid_gamepad(uint8_t const* report, uint16_t len);
 static void process_ds4_gamepad(uint8_t instance, uint8_t const* report, uint16_t len);
@@ -326,9 +327,34 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
   if (instance < CFG_TUH_HID) {
     hid_snap[instance].mounted = false;
   }
+  // Harmless for any other interface: a keyboard still held is reported again.
+  kbd_detach();
 }
 
 static hid_keyboard_report_t prev_report = { 0 , 0 , {0}};
+
+// A keyboard unplugged with a key held never reports the release: let go of the keys here,
+// or they stay down for the emulated machine.
+static void kbd_detach(void)
+{
+  hid_keyboard_report_t const none = { 0 , 0 , {0}};
+  process_kbd_report(&none, &prev_report);
+  prev_report = none;
+}
+
+// Watchdog: re-arm a mounted HID interface whose IN endpoint is idle. The only other re-arm
+// points are the mount and the report callbacks, so ONE refused tuh_hid_receive_report()
+// (heavy competing bus traffic, e.g. loading from a USB stick) left the device silently dead
+// until it was re-plugged. tuh_hid_receive_ready() is false while a transfer is pending, so
+// normally this does nothing. Main-loop context only, never from a tuh callback.
+extern "C" void hid_app_rearm_tick(void)
+{
+  for (uint8_t i = 0; i < CFG_TUH_HID; i++) {
+    if (!hid_snap[i].mounted) continue;
+    if (tuh_hid_receive_ready(hid_snap[i].dev_addr, i))
+      tuh_hid_receive_report(hid_snap[i].dev_addr, i);
+  }
+}
 
 #include "ff.h"
 

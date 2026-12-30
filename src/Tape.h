@@ -226,6 +226,10 @@ public:
     static string tapeBlockReadData(int Blocknum);
     static string tzxBlockReadData(int Blocknum);
     static string pzxBlockReadData(int Blocknum);
+    // TAP FlashLoad filled the ROM's share of a longer block and left the rest
+    // PLAYING (TAP_ContinueFrom). The traps' "stop an auto-started tape" must keep it.
+    static bool tapFlashCont;
+    static void TAP_ContinueFrom(int block, uint32_t byteIdx);
     static bool pzxFlashCont;         // FlashLoad partial -> real-mode continuation pending
 
 private:

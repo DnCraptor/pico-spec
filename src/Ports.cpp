@@ -573,6 +573,12 @@ IRAM_ATTR uint8_t Ports::input(uint16_t address) {
   }
   bool ia = Z80Ops::isALF;
   uint8_t p8 = address & 0xFF;
+  // «Байт»: any access to the Kempston-decoded port (#1F/#9F) toggles the DD71 доп. ПЗУ
+  // overlay — the built-in test's switch stub at #387A is IN A,(#9F); RET. Side effect
+  // only: the read still falls through to whatever answers below. In TR-DOS #1F belongs
+  // to the FDC.
+  if (Z80Ops::isByte && !ESPectrum::trdos && (p8 & 0x7F) == 0x1F)
+    Config::byteTestRomToggle();
   // Hidden RAM — Pentagon 512/1024 (and Profi) only. Plain Pentagon 128 must NOT
   // react: stock software probes #xxFB (printer port) — e.g. BALLQ's loader does
   // IN A,(#FB) at init — and remapping bank 0 to ram[MEM_PG_CNT+romLatch] sends
@@ -656,10 +662,11 @@ IRAM_ATTR uint8_t Ports::input(uint16_t address) {
     }
     if (Tape::tapeStatus == TAPE_LOADING) LED::touchR(LED::TAPE);
     if (Tape::TapePortRead()) return data;
-    // Turbo loaders at 0xFE00+ write to port254 to set border colors, which
-    // on Issue2 hardware feeds bit3 back into EAR input (bit6), inverting
-    // the tape signal. Bypass port254 feedback for turbo loaders.
-    if (Tape::tapeStatus == TAPE_LOADING && Z80::getRegPC() >= 0xFE00) {
+    // A PLAYING tape drives EAR (bit 6) by itself: the port-254 feedback (Issue 2 MIC
+    // bit 3, the speaker bit 4) only decides the level with no signal. XORing it in
+    // inverted the tape whenever the loader's border OUT has MIC set — the ROM's LD-EDGE
+    // always writes OR 8 — and a polarity-sensitive loader (Wizball) cannot survive that.
+    if (Tape::tapeStatus == TAPE_LOADING) {
       if (Tape::tapeEarBit)
         data |= 0x40;
     } else {
@@ -667,6 +674,11 @@ IRAM_ATTR uint8_t Ports::input(uint16_t address) {
           (Config::Issue2)) { // Issue 2 behaviour only on Spectrum 48K
         if (port254 & 0x18)
           data |= 0x40;
+      } else if (Z80Ops::isPentagon && (Z80Ops::is512 || Z80Ops::is1024)) {
+        // P512 / P1024: EAR idles HIGH with nothing connected. Neo8Tracker's memory
+        // driver tells a ZX-Evo by IN A,(#04BE); CP 255 — an idle 0 misdetected it.
+        // A real Pentagon 128 follows the last OUT #FE bit 4 (the rule below).
+        data |= 0x40;
       } else {
         if (port254 & 0x10)
           data |= 0x40;
@@ -1687,6 +1699,9 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
     VIDEO::Draw(1, MemESP::ramContended[rambank]); // I/O Contention (Early)
   }
   uint8_t a8 = (address & 0xFF);
+  // «Байт»: the DD71 доп. ПЗУ switch, see Ports::input.
+  if (Z80Ops::isByte && !ESPectrum::trdos && (a8 & 0x7F) == 0x1F)
+    Config::byteTestRomToggle();
   p_states = CPU::tstates;
 
 #if !PICO_RP2040
@@ -1974,6 +1989,26 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
 #endif
   // ULA =======================================================================
   if ((address & 0x0001) == 0) {
+    // KR580VI53 (8253 PIT) — Byte computer synthesizer at #8E/#AE/#CE (data)
+    // and #EE (control). The Byte fully decodes its I/O ports (unlike the ZX
+    // ULA's bare A0=0 decode), so timer writes must NOT fall through to the
+    // border/beeper latch: the built-in ROM test's melody phase reprograms the
+    // timer per note (OUT (#EE) + two OUT (C) data writes) and the border
+    // would flicker red/white with beeper clicks on top of the melody.
+    if (Z80Ops::isByte && (a8 & 0x9F) == 0x8E) {
+#if !PICO_RP2040
+      pitWrite(a8, data);
+#endif
+      VIDEO::Draw(3, !(Z80Ops::isPentagon || Z80Ops::isProfi)); // I/O Contention (Late)
+      return;
+    }
+    // The Byte fully decodes its output ports: only #FE reaches the border/beeper latch.
+    // Its built-in test relies on it — the OUT (0),A phase markers must not repaint the
+    // border.
+    if (Z80Ops::isByte && a8 != 0xFE) {
+      VIDEO::Draw(3, !(Z80Ops::isPentagon || Z80Ops::isProfi)); // I/O Contention (Late)
+      return;
+    }
     port254 = data;
 #if !PICO_RP2040
     // BX0 (blue LSB of the 3:3:3 palette) is port #FE bit7 — latched here for
@@ -2037,37 +2072,6 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
       VIDEO::Draw(3, !(Z80Ops::isPentagon || Z80Ops::isProfi)); // I/O Contention (Late)
       return;
     }
-#if !PICO_RP2040
-    // KR580VI53 (8253 PIT) — Byte computer synthesizer
-    // =========================
-    if (Z80Ops::isByte && (a8 & 0x9F) == 0x8E) {
-      uint8_t synthPort = (a8 >> 5) & 3;
-      if (synthPort == 3) {
-        // Control register (0xEE) — parse 8253 control word
-        uint8_t ch = (data >> 6) & 3;
-        if (ch < 3) {
-          pitChannels[ch].active = false;
-          pitChannels[ch].lsb_loaded = false;
-          pitChannels[ch].counter = 0;
-          pitChannels[ch].output = 0;
-        }
-      } else {
-        // Data port (0x8E/0xAE/0xCE) — LSB then MSB load
-        PIT8253Channel &pit = pitChannels[synthPort];
-        if (!pit.lsb_loaded) {
-          pit.lsb = data;
-          pit.lsb_loaded = true;
-        } else {
-          ESPectrum::PITGetSample();
-          pit.count_value = pit.lsb | (data << 8);
-          pit.counter = 0;
-          pit.output = 1;
-          pit.active = pit.count_value >= 2;
-          pit.lsb_loaded = false;
-        }
-      }
-    }
-#endif
     VIDEO::Draw(3, !(Z80Ops::isPentagon || Z80Ops::isProfi)); // I/O Contention (Late)
   } else {
 #if !PICO_RP2040
@@ -2935,6 +2939,71 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
 }
 
 #if !PICO_RP2040
+// KR580VI53 (8253 PIT) register write — Byte computer synthesizer.
+// Honors the control word's RW mode (1=LSB only, 2=MSB only, 3=LSB then MSB;
+// 0 = counter-latch command, which must NOT disturb the running count) and the
+// BCD bit: the Byte's built-in ROM test programs every melody note with
+// control word #37/#77/#B7 = mode 3, BCD — a BCD count of "6902" is 6902
+// decimal, not 0x6902, so counting it in binary played the dog waltz ~2
+// octaves low and detuned the notes whose digits exceed 9 (#B6/#D8/#F5).
+// Invalid BCD digits decrement through their face value on the real decade
+// counters, so the nibble-weighted sum below matches hardware closely enough.
+IRAM_ATTR void Ports::pitWrite(uint8_t a8, uint8_t data) {
+  uint8_t synthPort = (a8 >> 5) & 3;
+  if (synthPort == 3) {
+    // Control register (0xEE) — parse 8253 control word
+    uint8_t ch = (data >> 6) & 3;
+    if (ch < 3) {
+      uint8_t rw = (data >> 4) & 3;
+      if (rw == 0)
+        return; // counter-latch command: count keeps running
+      PIT8253Channel &pit = pitChannels[ch];
+      ESPectrum::PITGetSample(); // flush audio rendered with the old settings
+      pit.active = false;
+      pit.lsb_loaded = false;
+      pit.counter = 0;
+      pit.output = 0;
+      pit.rw = rw;
+      pit.bcd = (data & 1) != 0;
+    }
+    return;
+  }
+  // Data port (0x8E/0xAE/0xCE)
+  PIT8253Channel &pit = pitChannels[synthPort];
+  uint16_t raw = 0;
+  bool load = false;
+  switch (pit.rw) {
+  case 1: // LSB only, MSB = 0
+    raw = data;
+    load = true;
+    break;
+  case 2: // MSB only, LSB = 0
+    raw = (uint16_t)data << 8;
+    load = true;
+    break;
+  default: // LSB then MSB (also rw==0 after reset: legacy behavior)
+    if (!pit.lsb_loaded) {
+      pit.lsb = data;
+      pit.lsb_loaded = true;
+    } else {
+      raw = pit.lsb | ((uint16_t)data << 8);
+      pit.lsb_loaded = false;
+      load = true;
+    }
+    break;
+  }
+  if (load) {
+    ESPectrum::PITGetSample();
+    pit.count_value = pit.bcd
+        ? ((raw >> 12) & 0xF) * 1000 + ((raw >> 8) & 0xF) * 100 +
+          ((raw >> 4) & 0xF) * 10 + (raw & 0xF)
+        : raw;
+    pit.counter = 0;
+    pit.output = 1;
+    pit.active = pit.count_value >= 2;
+  }
+}
+
 // KR580VI53 (8253 PIT) square wave generator
 // PIT clock = CPU clock = 3.5 MHz (verified: divisor 5602 → 624.7 Hz)
 // Mode 3: output toggles every count_value/2 PIT clock ticks

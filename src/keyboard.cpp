@@ -159,6 +159,8 @@ VirtualKey Keyboard::manageCAPSLOCK(VirtualKey vk)
   return vk;
 }
 
+inline static void joyMap(const VirtualKeyItem& it);   // below
+
 void Keyboard::injectVirtualKey(VirtualKeyItem const & item, bool insert)
 {
   // update m_VKMap
@@ -173,6 +175,8 @@ void Keyboard::injectVirtualKey(VirtualKeyItem const & item, bool insert)
   if (m_vkCount < VK_QUEUE_CAP) {
     m_vkRing[(m_vkHead + m_vkCount) % VK_QUEUE_CAP] = item;
     ++m_vkCount;
+  } else if (!item.down) {
+    joyMap(item);   // see emptyVirtualKeyQueue
   }
 }
 
@@ -486,6 +490,15 @@ int Keyboard::virtualKeyAvailable() {
 
 void Keyboard::emptyVirtualKeyQueue()
 {
+  // A pad control's ZX key (joyMap) is key STATE set when the event is DEQUEUED, unlike
+  // a real key, whose m_VKMap bit injectVirtualKey sets at once. A pad release thrown
+  // away here (after the menu) or by a full queue left that key down for ever, so such
+  // a release still goes through joyMap (pico-speccy 1c4869ae).
+  const int n = m_vkCount;
+  for (int i = 0; i < n; ++i) {
+    const VirtualKeyItem it = m_vkRing[(m_vkHead + i) % VK_QUEUE_CAP];
+    if (!it.down) joyMap(it);
+  }
   m_vkHead  = 0;
   m_vkCount = 0;
 }

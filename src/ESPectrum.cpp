@@ -190,6 +190,33 @@ void kbdPushData(fabgl::VirtualKey virtualKey, bool down) {
   }
 }
 
+void back2joy2(fabgl::VirtualKey virtualKey, bool down);   // main.cpp (host: host_main.cpp)
+
+// joyTwin (ESPectrum.h): a twin's release goes out iff its press did, and to the
+// pad the press went to, whatever CursorAsJoy / wasd / TABasfire1 / secondJoy say by
+// then. Before, the release was gated on the option at release time: toggling it
+// while the key was held (ScrollLock, Ctrl+J, the joystick page and the hot-key
+// capture switch CursorAsJoy off) dropped the release, and the ZX key the pad
+// control was mapped to stayed down (Keyboard mapping Down = 8: 128 BASIC typed
+// 8888... until the arrow was pressed again; host bench 2026-12-06, NOT hw-tested).
+// A typematic repeat (PS/2 resends the make code) is not a second press.
+static uint16_t s_twHeld = 0;   // bit = source whose twin is down
+static uint16_t s_twJoy2 = 0;   // ... and went to pad 2 (back2joy2)
+void joyTwin(uint8_t src, bool on, TwPad pad, fabgl::VirtualKey vk, bool pressed) {
+    const uint16_t b = (uint16_t)(1u << src);
+    if (pressed) {
+        if (!on || (s_twHeld & b)) return;
+        s_twHeld |= b;
+        if (pad == TP_JPAD && Config::secondJoy == 3) s_twJoy2 |= b; else s_twJoy2 &= (uint16_t)~b;
+    } else {
+        if (!(s_twHeld & b)) return;
+        s_twHeld &= (uint16_t)~b;
+    }
+    if (pad == TP_KBD) kbdPushData(vk, pressed);
+    else if (s_twJoy2 & b) back2joy2(vk, pressed);
+    else joyPushData(vk, pressed);
+}
+
 // Software typematic, polled from repeat_me_for_input() on every input pump (ported from
 // pico-speccy ef2fe4fc). It used to run on the 150 ms housekeeping tick, which made the
 // delay 600-750 ms and the rate 6.7/s, and Up/Down re-armed the delay through their
@@ -1407,6 +1434,11 @@ void ESPectrum::reset(uint8_t romInUse) {
   Tape::tapeStatus = TAPE_STOPPED;
   Tape::tapePhase = TAPE_PHASE_STOPPED;
   Tape::SaveStatus = SAVE_STOPPED;
+  // They describe the tape this reset closes; a JJ animation cut by F11 kept its flag for
+  // good: no ROM fast load and no auto-start until F12.
+  Tape::jjScreenAnimating = false;
+  Tape::pzxFlashCont = false;
+  Tape::tapFlashCont = false;
   Tape::romLoading = false;
 
   // Empty audio buffers
@@ -1714,9 +1746,10 @@ IRAM_ATTR void ESPectrum::processKeyboard() {
           return;
         }
         if (KeytoESP == fabgl::VK_F7) { // SSG stereo mode
-          static const char* const ayModes[3] =
-              { " AY stereo: ABC  ", " AY stereo: ACB  ", " AY stereo: Mono " };
-          Config::ayConfig = (Config::ayConfig + 1) % 3;
+          static const char* const ayModes[5] =
+              { " AY stereo: ABC  ", " AY stereo: ACB  ", " AY stereo: Mono ",
+                " AY stereo: BAC  ", " AY stereo: CBA  " };
+          Config::ayConfig = (Config::ayConfig + 1) % 5;
           Config::save();
           menuToast(ayModes[Config::ayConfig]);
           return;

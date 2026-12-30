@@ -4117,18 +4117,10 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                             while (1) {
                                 string menu = MENU_AY[Config::lang];
                                 uint8_t prev = Config::ayConfig;
-                                if (prev == 0) {
-                                    menu.replace(menu.find("[B",0),2,"[*");
-                                    menu.replace(menu.find("[C",0),2,"[ ");
-                                    menu.replace(menu.find("[M",0),2,"[ ");
-                                } else if (prev == 1) {
-                                    menu.replace(menu.find("[B",0),2,"[ ");
-                                    menu.replace(menu.find("[C",0),2,"[*");
-                                    menu.replace(menu.find("[M",0),2,"[ ");
-                                } else {
-                                    menu.replace(menu.find("[B",0),2,"[ ");
-                                    menu.replace(menu.find("[C",0),2,"[ ");
-                                    menu.replace(menu.find("[M",0),2,"[*");
+                                static const char ayMarks[] = "BCMAR";   // the order of ayConfig 0..4
+                                for (uint8_t i = 0; i < 5; ++i) {
+                                    const char mark[3] = { '[', ayMarks[i], 0 };
+                                    menu.replace(menu.find(mark, 0), 2, i == prev ? "[*" : "[ ");
                                 }
                                 uint8_t opt2 = menuRun(menu);
                                 if (opt2) {
@@ -11098,9 +11090,9 @@ void OSD::EmulatorInfo() {
 
         // AY chip
         if (Config::AY48) {
-            static const char* stereo[] = { "ABC", "ACB", "Mono" };
+            static const char* stereo[] = { "ABC", "ACB", "Mono", "BAC", "CBA" };
             int si = Config::ayConfig;
-            if (si > 2) si = 0;
+            if (si > 4) si = 0;
             pos += snprintf(buf + pos, sizeof(buf) - pos,
                 " AY-3-8912      : On (%s) #FFFD\n", stereo[si]);
         } else {

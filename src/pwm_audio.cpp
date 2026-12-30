@@ -439,6 +439,23 @@ void pcm_audio_in_stop(void) {
 }
 #endif
 
+// Running DC estimate of the mixed output, Q16 (dc_block). Reset by pcm_setup.
+static int32_t s_dc_L = 0, s_dc_R = 0;
+
+// The output coupling capacitor, modelled on the whole mix (pico-speccy 004ecb82). The ZX
+// half of the mix is unipolar, so every non-silent frame rides on a pedestal, and the held
+// last sample (menu, pause) freezes that pedestal as pure DC: any hole in the stream is
+// then a click. One-pole, k = 255/256, ~19 Hz at 31250 — inaudible.
+// Two shifts instead of a 64-bit (x << 16 - dc) >> 8: the difference of an int16 input and
+// the estimate does not fit 32 bits in Q16, and RP2040's M0+ has no long multiply/shift.
+static inline __attribute__((always_inline)) int32_t dc_block(int32_t s, int32_t &dc) {
+    if (s < -32768) s = -32768; else if (s > 32767) s = 32767;
+    dc += s * 256 - (dc >> 8);
+    s -= dc >> 16;
+    if (s < -32768) s = -32768; else if (s > 32767) s = 32767;
+    return s;
+}
+
 static void __not_in_flash_func(pcm_call_inner)() {
     // Live GS contribution (signed offset around silence=128 × vol8).
     // Sampled here at the audio output rate (31.25 kHz) so playback tracks
@@ -458,20 +475,21 @@ static void __not_in_flash_func(pcm_call_inner)() {
         gs_offR = ((int32_t)gR - 128) * (int32_t)vol8;
     }
 #endif
+    // The ZX half: the next buffered sample, else HOLD the last one — the GS part above
+    // stays live through a late frame.
+    static int16_t lastL = 0, lastR = 0;
+    if (m_off < m_size) {
+        lastL = buff_L[m_off];
+        lastR = buff_R[m_off];
+        ++m_off;
+    } else if (m_size == 0) {
+        lastL = lastR = 0;      // just set up, nothing played yet
+    }
+    const int32_t sL = dc_block((int32_t)lastL + gs_offL, s_dc_L);
+    const int32_t sR = dc_block((int32_t)lastR + gs_offR, s_dc_R);
 #if !PICO_RP2040  && defined(VGA_HDMI)
     if (Config::audio_driver == 4) {
-        if (m_off < m_size) {
-            int32_t sL = (int32_t)buff_L[m_off] + gs_offL;
-            int32_t sR = (int32_t)buff_R[m_off] + gs_offR;
-            if (sL < -32768) sL = -32768; else if (sL > 32767) sL = 32767;
-            if (sR < -32768) sR = -32768; else if (sR > 32767) sR = 32767;
-            hdmi_audio_write_sample((int16_t)sL, (int16_t)sR);
-            m_off++;
-        } else if (m_size > 0) {
-            hdmi_audio_write_sample(buff_L[m_size - 1], buff_R[m_size - 1]);
-        } else {
-            hdmi_audio_write_sample(0, 0);
-        }
+        hdmi_audio_write_sample((int16_t)sL, (int16_t)sR);
         return;
     }
 #endif
@@ -479,39 +497,21 @@ static void __not_in_flash_func(pcm_call_inner)() {
 /// TODO:
     }
     else if (is_i2s_enabled) {
-        static int16_t v32[2];
-        if (m_off < m_size) {
-            int32_t sL = (int32_t)buff_L[m_off] + gs_offL;
-            int32_t sR = (int32_t)buff_R[m_off] + gs_offR;
-            if (sL < -32768) sL = -32768; else if (sL > 32767) sL = 32767;
-            if (sR < -32768) sR = -32768; else if (sR > 32767) sR = 32767;
-            v32[0] = (int16_t)sR;
-            v32[1] = (int16_t)sL;
-            ++m_off;
-        }
         if (!pio_sm_is_tx_fifo_full(i2s_config.pio, i2s_config.sm)) {
-            uint32_t w = ((uint32_t)(uint16_t)v32[0] << 16) | (uint16_t)v32[1];
+            uint32_t w = ((uint32_t)(uint16_t)(int16_t)sR << 16) | (uint16_t)(int16_t)sL;
             pio_sm_put(i2s_config.pio, i2s_config.sm, w);
         }
     } else {
-        uint16_t outL = 0;
-        uint16_t outR = 0;
-        if (m_off < m_size) {
-            static int16_t err_L = 0, err_R = 0;
-            int16_t* b_L = buff_L + m_off;
-            int16_t* b_R = buff_R + m_off;
-            ++m_off;
-            int32_t xL = ((int32_t)*b_L) + gs_offL + 0x8000 + err_L;
-            if (xL < 0) xL = 0; else if (xL > 0xFFFF) xL = 0xFFFF;
-            outL = (uint16_t)xL >> 8;
-            err_L = (int16_t)(xL - ((int32_t)outL << 8));
-            int32_t xR = ((int32_t)*b_R) + gs_offR + 0x8000 + err_R;
-            if (xR < 0) xR = 0; else if (xR > 0xFFFF) xR = 0xFFFF;
-            outR = (uint16_t)xR >> 8;
-            err_R = (int16_t)(xR - ((int32_t)outR << 8));
-        } else {
-            return;
-        }
+        // 8-bit PWM with first-order error feedback on each channel.
+        static int16_t err_L = 0, err_R = 0;
+        int32_t xL = sL + 0x8000 + err_L;
+        if (xL < 0) xL = 0; else if (xL > 0xFFFF) xL = 0xFFFF;
+        const uint16_t outL = (uint16_t)xL >> 8;
+        err_L = (int16_t)(xL - ((int32_t)outL << 8));
+        int32_t xR = sR + 0x8000 + err_R;
+        if (xR < 0) xR = 0; else if (xR > 0xFFFF) xR = 0xFFFF;
+        const uint16_t outR = (uint16_t)xR >> 8;
+        err_R = (int16_t)(xR - ((int32_t)outR << 8));
         pwm_set_gpio_level(PWM_PIN0, outR);
         pwm_set_gpio_level(PWM_PIN1, outL);
     }
@@ -555,6 +555,7 @@ void pcm_setup(int hz) {
     // Flush output buffer so pcm_call() outputs silence until new data arrives
     m_size = 0;
     m_off = 0;
+    s_dc_L = s_dc_R = 0;
 #if !PICO_RP2040
     if (Config::audio_driver == 4) {
         // HDMI audio — timer only, no I2S/PWM hardware

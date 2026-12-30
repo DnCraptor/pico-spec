@@ -253,4 +253,15 @@ inline void delayMicroseconds(int64_t us) {
 void kbdPushData(fabgl::VirtualKey virtualKey, bool down);
 void joyPushData(fabgl::VirtualKey virtualKey, bool down);
 
+// Joystick twins of keyboard keys that an option switches (cursor-as-joystick,
+// WASD, Tab as fire): the keyboard handlers in main.cpp send them through joyTwin,
+// which lets a release out iff its press went out (ESPectrum.cpp).
+enum JoyTwinSrc : uint8_t {
+    TW_UP, TW_DOWN, TW_LEFT, TW_RIGHT,          // cursor keys
+    TW_RCTRL, TW_RWIN, TW_MENU_R, TW_LALT, TW_LCTRL, TW_TAB,
+    TW_W, TW_A, TW_S, TW_D, TW_L, TW_K
+};
+enum TwPad : uint8_t { TP_JOY, TP_JPAD, TP_KBD };   // joyPushData / JPAD (pad 2 when secondJoy == 3) / kbdPushData
+void joyTwin(uint8_t src, bool on, TwPad pad, fabgl::VirtualKey vk, bool pressed);
+
 #endif

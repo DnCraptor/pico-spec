@@ -2533,7 +2533,7 @@ void Z80::decodeOpcodebe()
                     // Stop tape if it was auto-started.
                     // Preserve tapePhase if pzxFlashCont is set (partial PZX load
                     // set up DATA1 phase for real-mode continuation by auto-start).
-                    if (Tape::tapeStatus == TAPE_LOADING) {
+                    if (Tape::tapeStatus == TAPE_LOADING && !Tape::tapFlashCont) {
                         Tape::tapeStatus = TAPE_STOPPED;
                         if (!Tape::pzxFlashCont)
                             Tape::tapePhase = TAPE_PHASE_STOPPED;
@@ -3130,7 +3130,7 @@ void Z80::decodeOpcodef1() /* POP AF */
         // FlashLoad loads the full block (it uses min(DE, blockLen)).
         uint16_t origDE = getRegDE();
         if (Tape::FlashLoad()) {
-            if (Tape::tapeStatus == TAPE_LOADING) {
+            if (Tape::tapeStatus == TAPE_LOADING && !Tape::tapFlashCont) {
                 Tape::tapeStatus = TAPE_STOPPED;
                 if (!Tape::pzxFlashCont)
                     Tape::tapePhase = TAPE_PHASE_STOPPED;

@@ -132,13 +132,13 @@ extern "C" bool handleScancode(const uint32_t ps2scancode) {
         switch (cd) {
             case 0x5B: kbdPushData(fabgl::VirtualKey::VK_LGUI, pressed); return true; /// L WIN = Karabas "Menu"
             case 0x1D: {
-                if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed);
+                joyTwin(TW_RCTRL, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed);
                 kbdPushData(fabgl::VirtualKey::VK_RCTRL, pressed);
                 return true;
             }
             case 0x38: kbdPushData(fabgl::VirtualKey::VK_RALT, pressed); return true;
             case 0x5C: {  /// R WIN
-                if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed);
+                joyTwin(TW_RWIN, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed);
                 kbdPushData(fabgl::VirtualKey::VK_RCTRL, pressed);
                 return true;
             }
@@ -156,25 +156,25 @@ extern "C" bool handleScancode(const uint32_t ps2scancode) {
             case 0x51: kbdPushData(fabgl::VirtualKey::VK_PAGEDOWN, pressed); return true;
             case 0x53: kbdPushData(fabgl::VirtualKey::VK_DELETE, pressed); return true;
             case 0x48: {
-                if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_UP, pressed);
+                joyTwin(TW_UP, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_UP, pressed);
                 joyPushData(fabgl::VirtualKey::VK_MENU_UP, pressed);
                 kbdPushData(fabgl::VirtualKey::VK_UP, pressed);
                 return true;
             }
             case 0x50: {
-                if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_DOWN, pressed);
+                joyTwin(TW_DOWN, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_DOWN, pressed);
                 joyPushData(fabgl::VirtualKey::VK_MENU_DOWN, pressed);
                 kbdPushData(fabgl::VirtualKey::VK_DOWN, pressed);
                 return true;
             }
             case 0x4B: {
-                if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_LEFT, pressed);
+                joyTwin(TW_LEFT, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_LEFT, pressed);
                 joyPushData(fabgl::VirtualKey::VK_MENU_LEFT, pressed);
                 kbdPushData(fabgl::VirtualKey::VK_LEFT, pressed);
                 return true;
             }
             case 0x4D: {
-                if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_RIGHT, pressed);
+                joyTwin(TW_RIGHT, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_RIGHT, pressed);
                 joyPushData(fabgl::VirtualKey::VK_MENU_RIGHT, pressed);
                 kbdPushData(fabgl::VirtualKey::VK_RIGHT, pressed);
                 return true;
@@ -252,7 +252,7 @@ extern "C" bool handleScancode(const uint32_t ps2scancode) {
             return true;
         }
         case 0x0F: {
-            if (Config::TABasfire1) JPAD(fabgl::VirtualKey::VK_DPAD_FIRE, pressed);
+            joyTwin(TW_TAB, Config::TABasfire1, TP_JPAD, fabgl::VirtualKey::VK_DPAD_FIRE, pressed);
             kbdPushData(fabgl::VirtualKey::VK_TAB, pressed);
             return true;
         }
@@ -260,7 +260,7 @@ extern "C" bool handleScancode(const uint32_t ps2scancode) {
         case 0x2A: kbdPushData(fabgl::VirtualKey::VK_LSHIFT, pressed); return true;
         case 0x1D: kbdPushData(fabgl::VirtualKey::VK_LCTRL, pressed); return true;
         case 0x38: {
-            if (Config::CursorAsJoy) JPAD(fabgl::VirtualKey::VK_DPAD_FIRE, pressed);
+            joyTwin(TW_LALT, Config::CursorAsJoy, TP_JPAD, fabgl::VirtualKey::VK_DPAD_FIRE, pressed);
             kbdPushData(fabgl::VirtualKey::VK_LALT, pressed);
             return true;
         }
@@ -644,53 +644,53 @@ fabgl::VirtualKey map_key(uint8_t kc) {
 
 void kbdExtraMapping(fabgl::VirtualKey virtualKey, bool pressed) {
     switch(virtualKey) {
-        case fabgl::VirtualKey::VK_RCTRL: if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed); break;
-        case fabgl::VirtualKey::VK_MENU_RIGHT: if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed); break;
+        case fabgl::VirtualKey::VK_RCTRL: joyTwin(TW_RCTRL, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed); break;
+        case fabgl::VirtualKey::VK_MENU_RIGHT: joyTwin(TW_MENU_R, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed); break;
         case fabgl::VirtualKey::VK_HOME: joyPushData(fabgl::VirtualKey::VK_MENU_HOME, pressed); break;
         case fabgl::VirtualKey::VK_UP: {
-            if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_UP, pressed);
+            joyTwin(TW_UP, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_UP, pressed);
             joyPushData(fabgl::VirtualKey::VK_MENU_UP, pressed);
             break;
         }
         case fabgl::VirtualKey::VK_DOWN: {
-            if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_DOWN, pressed);
+            joyTwin(TW_DOWN, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_DOWN, pressed);
             joyPushData(fabgl::VirtualKey::VK_MENU_DOWN, pressed);
             break;
         }
         case fabgl::VirtualKey::VK_LEFT: {
-            if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_LEFT, pressed);
+            joyTwin(TW_LEFT, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_LEFT, pressed);
             joyPushData(fabgl::VirtualKey::VK_MENU_LEFT, pressed);
             break;
         }
         case fabgl::VirtualKey::VK_RIGHT: {
-            if (Config::CursorAsJoy) joyPushData(fabgl::VirtualKey::VK_DPAD_RIGHT, pressed);
+            joyTwin(TW_RIGHT, Config::CursorAsJoy, TP_JOY, fabgl::VirtualKey::VK_DPAD_RIGHT, pressed);
             joyPushData(fabgl::VirtualKey::VK_MENU_RIGHT, pressed);
             break;
         }
         case fabgl::VirtualKey::VK_D: {
+            joyTwin(TW_D, Config::wasd, TP_JOY, fabgl::VirtualKey::VK_DPAD_RIGHT, pressed);
             if (Config::wasd) {
-                joyPushData(fabgl::VirtualKey::VK_DPAD_RIGHT, pressed);
                 joyPushData(fabgl::VirtualKey::VK_MENU_RIGHT, pressed);
             }
             break;
         }
         case fabgl::VirtualKey::VK_W: {
+            joyTwin(TW_W, Config::wasd, TP_JOY, fabgl::VirtualKey::VK_DPAD_UP, pressed);
             if (Config::wasd) {
-                joyPushData(fabgl::VirtualKey::VK_DPAD_UP, pressed);
                 joyPushData(fabgl::VirtualKey::VK_MENU_UP, pressed);
             }
             break;
         }
         case fabgl::VirtualKey::VK_A: {
+            joyTwin(TW_A, Config::wasd, TP_JOY, fabgl::VirtualKey::VK_DPAD_LEFT, pressed);
             if (Config::wasd) {
-                joyPushData(fabgl::VirtualKey::VK_DPAD_LEFT, pressed);
                 joyPushData(fabgl::VirtualKey::VK_MENU_LEFT, pressed);
             }
             break;
         }
         case fabgl::VirtualKey::VK_S: {
+            joyTwin(TW_S, Config::wasd, TP_JOY, fabgl::VirtualKey::VK_DPAD_DOWN, pressed);
             if (Config::wasd) {
-                joyPushData(fabgl::VirtualKey::VK_DPAD_DOWN, pressed);
                 joyPushData(fabgl::VirtualKey::VK_MENU_DOWN, pressed);
             }
             break;
@@ -700,19 +700,19 @@ void kbdExtraMapping(fabgl::VirtualKey virtualKey, bool pressed) {
             return;
         }
         case fabgl::VirtualKey::VK_L: {
-            if (Config::wasd) kbdPushData(fabgl::VirtualKey::VK_DPAD_FIRE, pressed);
+            joyTwin(TW_L, Config::wasd, TP_KBD, fabgl::VirtualKey::VK_DPAD_FIRE, pressed);
             break;
         }
         case fabgl::VirtualKey::VK_K: {
-            if (Config::wasd) kbdPushData(fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed);
+            joyTwin(TW_K, Config::wasd, TP_KBD, fabgl::VirtualKey::VK_DPAD_ALTFIRE, pressed);
             break;
         }
 
         case fabgl::VirtualKey::VK_BACKSPACE: joyPushData(fabgl::VirtualKey::VK_MENU_BS, pressed); break;
         case fabgl::VirtualKey::VK_SPACE:     joyPushData(fabgl::VirtualKey::VK_MENU_ENTER, pressed); break;
-        case fabgl::VirtualKey::VK_TAB:       if (Config::TABasfire1) JPAD(fabgl::VirtualKey::VK_DPAD_FIRE, pressed); break;
+        case fabgl::VirtualKey::VK_TAB:       joyTwin(TW_TAB, Config::TABasfire1, TP_JPAD, fabgl::VirtualKey::VK_DPAD_FIRE, pressed); break;
         case fabgl::VirtualKey::VK_LALT:
-            if (Config::CursorAsJoy) JPAD(fabgl::VirtualKey::VK_DPAD_FIRE, pressed);
+            joyTwin(TW_LALT, Config::CursorAsJoy, TP_JPAD, fabgl::VirtualKey::VK_DPAD_FIRE, pressed);
             kbdPushData(fabgl::VirtualKey::VK_LALT, pressed);
             break;
         case fabgl::VirtualKey::VK_RETURN:    joyPushData(fabgl::VirtualKey::VK_MENU_ENTER, pressed); break;
@@ -854,6 +854,10 @@ static inline void uptime_refresh(void) {
     watchdog_hw->scratch[UPTIME_SCRATCH] = UPTIME_TAG | (uptime_seconds() & ~UPTIME_TAG_MASK);
 }
 
+#ifdef KBDUSB
+extern "C" void hid_app_rearm_tick(void);   // hid_app.cpp
+#endif
+
 void repeat_me_for_input() {
     static uint32_t tickKbdRep1 = time_us_32();
     // 60 FPS loop
@@ -880,6 +884,7 @@ void repeat_me_for_input() {
         if (tickKbdRep2 - tickKbdRep1 > 150000) { // housekeeping each 150 ms
             uptime_refresh();
 #ifdef KBDUSB
+            hid_app_rearm_tick();
             // Growth right after boot = the keyboard raced the SM start; steady growth = a noisy line.
             static uint32_t prev_bad = 0, prev_ovf = 0;
             if (ps2kbd.bad_frames() != prev_bad || ps2kbd.overflows() != prev_ovf) {
@@ -1655,8 +1660,8 @@ int main() {
                     BoardPins::zifiOwnsPin(NES_GPIO_LAT);
 #endif
         if (!nes_yield) {
-            nespad_begin(clock_get_hz(clk_sys) / 1000, NES_GPIO_CLK, NES_GPIO_DATA, NES_GPIO_LAT);
-            nespad_active = true;
+            nespad_active = nespad_begin(clock_get_hz(clk_sys) / 1000, NES_GPIO_CLK, NES_GPIO_DATA, NES_GPIO_LAT);
+            if (!nespad_active) Debug::log("NESPAD: init failed, pad disabled for this session");
         } else {
             Debug::log("NESPAD: yielded to ZiFi (pins claimed)");
         }

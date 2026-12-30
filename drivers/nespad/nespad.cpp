@@ -29,13 +29,13 @@ static inline pio_sm_config nespad_program_get_default_config(uint offset) {
 }
 
 static PIO pio = pio1;
-static uint8_t sm = -1;
+static int sm = -1;   // < 0 = not running (was uint8_t: never negative)
 uint32_t nespad_state  = 0;  // Joystick 1
 uint32_t nespad_state2 = 0;  // Joystick 2
 
 bool nespad_begin(uint32_t cpu_khz, uint8_t clkPin, uint8_t dataPin,uint8_t latPin) {
   if (pio_can_add_program(pio, &nespad_program) &&
-      ((sm = pio_claim_unused_sm(pio, true)) >= 0)) {
+      ((sm = pio_claim_unused_sm(pio, false)) >= 0)) {
     uint offset = pio_add_program(pio, &nespad_program);
     pio_sm_config c = nespad_program_get_default_config(offset);
 

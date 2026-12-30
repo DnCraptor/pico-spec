@@ -411,6 +411,19 @@ IRAM_ATTR void AySound::gen_sound_MONO(int sound_bufsize, uint8_t *sound_buf_L, 
     AY_WRITEBACK()
 }
 
+// Everything the mixers read or write per channel, for the BAC order.
+// In flash, and never inlined into gen_sound (SRAM): it runs twice a frame.
+__attribute__((noinline)) void AySound::swap_channels_AB() {
+    auto xchg = [](int &a, int &b) { int t = a; a = b; b = t; };
+    xchg(ayregs.tone_a, ayregs.tone_b);
+    xchg(ayregs.R7_tone_a, ayregs.R7_tone_b);
+    xchg(ayregs.R7_noise_a, ayregs.R7_noise_b);
+    xchg(ayregs.vol_a, ayregs.vol_b);
+    xchg(ayregs.env_a, ayregs.env_b);
+    xchg(cnt_a, cnt_b);
+    xchg(bit_a, bit_b);
+}
+
 IRAM_ATTR void AySound::gen_sound(int sound_bufsize, int bufpos)
 {
     uint8_t *sound_buf_L = SamplebufAY_L + bufpos;
@@ -430,11 +443,23 @@ IRAM_ATTR void AySound::gen_sound(int sound_bufsize, int bufpos)
         memset(sound_buf_R, 0, (size_t)sound_bufsize);
         return;
     }
-    switch (Config::ayConfig) {
+    // CBA is ABC with the sides exchanged; BAC is ABC with channels A and B exchanged.
+    // Both reuse the ABC mixer: one more mixer body would take ~1.7 KB of SRAM.
+    uint8_t mode = Config::ayConfig;
+    const bool bac = mode == 3;
+    if (mode == 4) {
+        uint8_t *t = sound_buf_L;
+        sound_buf_L = sound_buf_R;
+        sound_buf_R = t;
+    }
+    if (mode >= 3) mode = 0;
+    if (bac) swap_channels_AB();
+    switch (mode) {
     case 0:  gen_sound_ABC(sound_bufsize, sound_buf_L, sound_buf_R); break;
     case 1:  gen_sound_ACB(sound_bufsize, sound_buf_L, sound_buf_R); break;
     default: gen_sound_MONO(sound_bufsize, sound_buf_L, sound_buf_R); break;
     }
+    if (bac) swap_channels_AB();
 }
 
 IRAM_ATTR uint8_t* AySound::gen_sound()
