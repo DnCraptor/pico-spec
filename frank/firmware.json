@@ -1,0 +1,51 @@
+{
+  "$schema": "https://raw.githubusercontent.com/rh1tech/frank-firmware/main/schema/firmware.schema.json",
+  "schema": 1,
+  "slug": "pico-spec",
+  "name": "pico-spec",
+  "category": "computer",
+  "authors": ["DnCraptor", "drewpo28", "Víctor Iborra (ESPectrum)", "David Crespo (ESPectrum)"],
+  "psram": "optional",
+  "audio": ["I2S", "PWM", "HDMI"],
+  "text": {
+    "en": {
+      "excerpt": "ZX Spectrum and its clones for RP2040 and RP2350: 48K, 128K, Pentagon, Profi, Byte, Leningrad, Quorum and ALF.",
+      "summary": "An emulator of the ZX Spectrum and compatible computers, based on ESPectrum. It runs on boards with a Pico as well as a Pico 2; an RP2350 adds Profi, ALF cartridges, General Sound, networking and more. Programs are loaded from the SD card: tapes, disks, snapshots and ZIP archives.",
+      "highlights": [
+        "48K, 128K, +2, Pentagon 128 / 512 / 1024, Byte, Leningrad-1 and 2, Quorum 64 to 1024; Profi and ALF TV Game on RP2350.",
+        "TAP, TZX and PZX tapes, TRD and SCL disks, SNA and Z80 snapshots; SAVE from BASIC to a file on the SD card.",
+        "AY, TurboSound, SAA1099 and Covox; General Sound, MIDI and sound over HDMI on RP2350.",
+        "VGA, HDMI, composite TV or a small TFT display, depending on the board and the file.",
+        "PS/2 and USB keyboards, USB mouse, NES and USB gamepads.",
+        "Multicolour, border effects and contended memory.",
+        "RP2350 with an ESP-01S: FTP, SFTP and online archives of ZX programs."
+      ]
+    },
+    "ru": {
+      "excerpt": "ZX Spectrum и его клоны на RP2040 и RP2350: 48K, 128K, «Пентагон», Profi, «Байт», «Ленинград», «Кворум» и ALF.",
+      "summary": "Эмулятор ZX Spectrum и совместимых компьютеров на основе ESPectrum. Работает на платах и с Pico, и с Pico 2; на RP2350 добавляются Profi, картриджи ALF, General Sound, сеть и другое. Программы загружаются с SD-карты: ленты, диски, снимки памяти и архивы ZIP.",
+      "highlights": [
+        "48K, 128K, +2, «Пентагон» 128 / 512 / 1024, «Байт», «Ленинград-1» и «Ленинград-2», «Кворум» от 64 до 1024; Profi и ALF TV Game на RP2350.",
+        "Ленты TAP, TZX и PZX, диски TRD и SCL, снимки SNA и Z80; SAVE из Бейсика в файл на SD-карте.",
+        "AY, TurboSound, SAA1099 и Covox; General Sound, MIDI и звук по HDMI на RP2350.",
+        "VGA, HDMI, телевизор или маленький TFT-дисплей, смотря какая плата и какой файл.",
+        "Клавиатуры PS/2 и USB, мышь USB, геймпады NES и USB.",
+        "Мультиколор, эффекты на бордюре и медленная память.",
+        "RP2350 с модулем ESP-01S: FTP, SFTP и сетевые архивы программ для ZX."
+      ]
+    }
+  },
+  "screenshots": [],
+  "entries": [
+    {
+      "id": "pico-spec",
+      "title": "ZX Spectrum (pico-spec)",
+      "description": "ZX Spectrum 48K and 128K, Pentagon, Profi, Leningrad, Quorum and other clones. Tapes, disks and snapshots from the SD card.",
+      "controls": "PS/2 or USB keyboard, gamepad. F1: menu, F5: load a file, F6: play tape, F11: reset.",
+      "launcher": false
+    }
+  ],
+  "files": [
+    { "match": "*-PCM5122-*", "variant": "PCM5122 audio board" }
+  ]
+}
