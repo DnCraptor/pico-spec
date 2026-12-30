@@ -2,6 +2,11 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.33 - 2026-12-30
+
+- RP2040 at 378 MHz: the flash is read at 63 MHz instead of 94.5 MHz, the limit the RP2350 builds already keep (suspected cause of the hang on Murmulator 2, not confirmed yet)
+- `HANG_LOG` also checks flash reads at both speeds
+
 ## 1.2.32 - 2026-12-30
 
 - RP2040: Murmuzavr 4 / 8 MB no longer stops the board before the first picture. Where the heap has no room for the pages and the framebuffer, the machine starts without the extra pages

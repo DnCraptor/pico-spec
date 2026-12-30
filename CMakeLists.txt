@@ -76,7 +76,7 @@ endif()
 # PICO_RP2040 macro directly in the source guards (no separate define needed).
 
 set(CPU_MHZ 378)
-set (PORT_VERSION "1.2.32")
+set (PORT_VERSION "1.2.33")
 string(LENGTH "${PORT_VERSION}" PORT_VERSION_LEN)
 
 # Target board (default: PICO_PC; override with -D flags, e.g. cmake -DMURM2=ON)
@@ -280,7 +280,14 @@ set_source_files_properties(src/pwm_audio.cpp PROPERTIES
 
 if (PICO_BOARD STREQUAL "pico")
     pico_define_boot_stage2(slower_boot2 ${PICO_DEFAULT_BOOT_STAGE2_FILE})
-    target_compile_definitions(slower_boot2 PRIVATE PICO_FLASH_SPI_CLKDIV=4)
+    # Flash clock <= 66 MHz, the limit flash_timings() keeps on RP2350. A fixed 4 was made for
+    # 252 MHz (63 MHz); at 378 MHz it gave 94.5 MHz.
+    if (CPU_MHZ GREATER 264)
+        set(FLASH_CLKDIV 6)
+    else()
+        set(FLASH_CLKDIV 4)
+    endif()
+    target_compile_definitions(slower_boot2 PRIVATE PICO_FLASH_SPI_CLKDIV=${FLASH_CLKDIV})
     pico_set_boot_stage2(${PROJECT_NAME} slower_boot2)
 endif()
 
