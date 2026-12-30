@@ -35,13 +35,14 @@
       ]
     }
   },
-  "screenshots": [],
+  "screenshots": ["screens/1.png", "screens/2.png"],
   "entries": [
     {
       "id": "pico-spec",
       "title": "ZX Spectrum (pico-spec)",
       "description": "ZX Spectrum 48K and 128K, Pentagon, Profi, Leningrad, Quorum and other clones. Tapes, disks and snapshots from the SD card.",
       "controls": "PS/2 or USB keyboard, gamepad. F1: menu, F5: load a file, F6: play tape, F11: reset.",
+      "cover": "cover.png",
       "launcher": false
     }
   ],
