@@ -132,7 +132,7 @@ void CPU::updateStatesInFrame() {
         IntStart = INT_START_PROFI;
         IntEnd = INT_END_PROFI;
     } else { // if (Config::arch == "Pentagon") - by default
-        statesInFrame = TSTATES_PER_FRAME_PENTAGON;
+        statesInFrame = Quorum::kvRaster() ? TSTATES_PER_FRAME_48 : TSTATES_PER_FRAME_PENTAGON;
         IntStart = INT_START_PENTAGON;
         IntEnd = INT_END_PENTAGON;
     }
@@ -216,7 +216,7 @@ void CPU::reset() {
         Z80Ops::is1024 = false;
         Z80Ops::isProfi = false;
         // Set emulation loop sync target
-        ESPectrum::target = MICROS_PER_FRAME_PENTAGON;
+        ESPectrum::target = Quorum::kvRaster() ? MICROS_PER_FRAME_48 : MICROS_PER_FRAME_PENTAGON;
     }
 
 #if !PICO_RP2040

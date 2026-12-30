@@ -235,7 +235,11 @@ FAMILIES = {
     },
     # Quorum 64 / 128 (src/Quorum.h). Pages of the images in quorum-reborn (UncleRus):
     # QU4V93T4 (CRC32 A1D4CB9A) = 64_dos + 64_48, QU7V42 (E950EEE5) = 128_sys, 128_dos,
-    # 128_128, 128_48; quorum48.rom (48085B0E) = 64o_48. One base per rom[] slot of a
+    # 128_128, 128_48; quorum48.rom (48085B0E) = 64o_48. quorum1024p.bin of pico-speccy
+    # (123C2F8F: atsidaev/quorum-rom V5.0 of 19.01.2025, its CI image 8BD858C7 with two
+    # bytes patched, page 0 #3D7B #0E -> #E0: Boot DOS runs TR-DOS from ROM, #3C47 XOR #FF ->
+    # OR 0: the "128K-ONLY MODE" label tells the truth) = 1024_sys, 1024_48, its TR-DOS and
+    # BASIC-128 are the 128's. The 256 runs QU7V42 as it is. One base per rom[] slot of a
     # romset: the MemESP registry is keyed by the base pointer.
     'quorum': {
         'id': 'quorum',
@@ -250,6 +254,9 @@ FAMILIES = {
              'base': {'name': '../../pentagon/src/sinclair_128k_0', 'sym': 'gb_rom_0_sinclair_128k'}},
             {'key': '128_dos', 'name': 'Quorum 128 TR-DOS',     'sym': 'qu128_dos',
              'base': {'name': '../../trdos/src/trdos_505d', 'sym': 'gb_rom_4_trdos_505d'}},
+            {'key': '1024_48',  'name': 'Quorum 1024 BASIC-48', 'sym': 'qu1024_48'},
+            {'key': '1024_sys', 'name': 'Quorum 1024 SYS (ROM-MENU V5.0)', 'sym': 'qu1024_sys',
+             'base': {'name': '128_sys', 'sym': 'gb_rom_quorum_sys'}},
         ],
         'raw': [{'key': '128_sys', 'name': 'Quorum 128 SYS (ROM-MENU V4.2)', 'sym': 'gb_rom_quorum_sys'}],
     },

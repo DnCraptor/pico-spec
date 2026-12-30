@@ -7,5 +7,7 @@ extern const unsigned char gb_overlay_quorum_64_dos[];
 extern const unsigned char gb_overlay_quorum_128_48[];
 extern const unsigned char gb_overlay_quorum_128_128[];
 extern const unsigned char gb_overlay_quorum_128_dos[];
+extern const unsigned char gb_overlay_quorum_1024_48[];
+extern const unsigned char gb_overlay_quorum_1024_sys[];
 extern const unsigned char gb_rom_quorum_sys[];
 }

@@ -51,6 +51,22 @@
       "len": 1623,
       "runs": 123,
       "diff_bytes": 873
+    },
+    {
+      "name": "Quorum 1024 BASIC-48",
+      "sym": "qu1024_48",
+      "overlay_sym": "gb_overlay_quorum_1024_48",
+      "len": 2114,
+      "runs": 76,
+      "diff_bytes": 1646
+    },
+    {
+      "name": "Quorum 1024 SYS (ROM-MENU V5.0)",
+      "sym": "qu1024_sys",
+      "overlay_sym": "gb_overlay_quorum_1024_sys",
+      "len": 868,
+      "runs": 30,
+      "diff_bytes": 676
     }
   ],
   "raw": [

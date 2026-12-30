@@ -2028,6 +2028,22 @@ static void freeFrameBuffer(void **fb) {
 }
 
 #ifdef VGA_HDMI
+// Config's resolution + the machine's frame rate -> the index in graphics.c's table. The
+// drivers read it line by line, so within one resolution it may change on the fly.
+void VIDEO::pickVideoMode() {
+    const bool f48 = Config::arch == "48K" || Config::arch == "Profi" || Quorum::kvRaster();
+    const bool f128 = Config::arch == "128K" || Config::arch == "ALF";
+    switch (SELECT_VGA ? Config::vga_video_mode : Config::hdmi_video_mode) {
+        case Config::VM_640x480_50:
+            // HDMI has always run the ALF on the Pentagon's twin here.
+            video_mode = f48 ? 2 : f128 && (SELECT_VGA || Config::arch != "ALF") ? 3 : 1;
+            break;
+        case Config::VM_720x480_60: video_mode = 7; break;
+        case Config::VM_720x576_50: video_mode = f48 ? 5 : f128 ? 6 : 4; break;
+        default: video_mode = 0; break;     // VM_640x480_60
+    }
+}
+
 void VIDEO::changeMode() {
     // 1. Determine new VGA Mode index (same logic as Init())
     int Mode;
@@ -2082,38 +2098,7 @@ void VIDEO::changeMode() {
     }
 
     // 2. Update video_mode BEFORE reinit (hdmi_init reads it via get_video_mode())
-    if (SELECT_VGA) {
-        switch (Config::vga_video_mode) {
-            case Config::VM_640x480_50:
-                if (Config::arch == "48K" || Config::arch == "Profi") video_mode = 2;
-                else if (Config::arch == "128K" || Config::arch == "ALF") video_mode = 3;
-                else video_mode = 1;
-                break;
-            case Config::VM_720x480_60: video_mode = 7; break;
-            case Config::VM_720x576_50:
-                if (Config::arch == "48K" || Config::arch == "Profi") video_mode = 5;
-                else if (Config::arch == "128K" || Config::arch == "ALF") video_mode = 6;
-                else video_mode = 4;
-                break;
-            default: video_mode = 0; break;
-        }
-    } else {
-        switch (Config::hdmi_video_mode) {
-            case Config::VM_640x480_60: video_mode = 0; break;
-            case Config::VM_640x480_50:
-                if (Config::arch == "48K" || Config::arch == "Profi") video_mode = 2;
-                else if (Config::arch == "128K") video_mode = 3;
-                else video_mode = 1;
-                break;
-            case Config::VM_720x480_60: video_mode = 7; break;
-            case Config::VM_720x576_50:
-                if (Config::arch == "48K" || Config::arch == "Profi") video_mode = 5;
-                else if (Config::arch == "128K" || Config::arch == "ALF") video_mode = 6;
-                else video_mode = 4;
-                break;
-            default: video_mode = 0; break;
-        }
-    }
+    pickVideoMode();
 
     // 3. Update driver buffer dimensions + reinit video output
     vga.mode = Mode;
@@ -2261,6 +2246,10 @@ void VIDEO::Reset() {
         tStatesScreen = TS_SCREEN_PENTAGON;
         tStatesBorder = isFullBorder ? (isFullBorder240 ? TS_BORDER_360x240_PENTAGON : TS_BORDER_360x288_PENTAGON)
                       : is169 ? TS_BORDER_360x200_PENTAGON : TS_BORDER_320x240_PENTAGON;
+        if (Quorum::kvRaster()) {
+            tStatesScreen -= Quorum::kKvRasterShift;
+            tStatesBorder -= Quorum::kKvRasterShift;
+        }
         VsyncFinetune[0] = 0;
         VsyncFinetune[1] = 0;
 
@@ -2398,52 +2387,7 @@ void VIDEO::Reset() {
     brdcol_cnt = brdcol_start;
     brdlin_cnt = 0;
 #ifdef VGA_HDMI
-    if (SELECT_VGA)
-    {
-        switch (Config::vga_video_mode) {
-            case Config::VM_640x480_50:
-                if (Config::arch == "48K" || Config::arch == "Profi") video_mode = 2;
-                else if (Config::arch == "128K" || Config::arch == "ALF") video_mode = 3;
-                else video_mode = 1; // Pentagon
-                break;
-            case Config::VM_720x480_60:
-                video_mode = 7;
-                break;
-            case Config::VM_720x576_50:
-                if (Config::arch == "48K" || Config::arch == "Profi") video_mode = 5;
-                else if (Config::arch == "128K" || Config::arch == "ALF") video_mode = 6;
-                else video_mode = 4; // Pentagon
-                break;
-            default: // VM_640x480_60
-                video_mode = 0;
-                break;
-        }
-    }
-    else
-    {
-        // HDMI: map Config enum to graphics.c video_mode index
-        switch (Config::hdmi_video_mode) {
-            case Config::VM_640x480_60:
-                video_mode = 0;
-                break;
-            case Config::VM_640x480_50:
-                if (Config::arch == "48K" || Config::arch == "Profi") video_mode = 2;
-                else if (Config::arch == "128K") video_mode = 3;
-                else video_mode = 1; // Pentagon
-                break;
-            case Config::VM_720x480_60:
-                video_mode = 7;
-                break;
-            case Config::VM_720x576_50:
-                if (Config::arch == "48K" || Config::arch == "Profi") video_mode = 5;
-                else if (Config::arch == "128K" || Config::arch == "ALF") video_mode = 6;
-                else video_mode = 4; // Pentagon
-                break;
-            default:
-                video_mode = 0;
-                break;
-        }
-    }
+    pickVideoMode();
 #endif
 
     // Restore stats mode that was active before reset
@@ -3353,6 +3297,21 @@ static __attribute__((noinline)) void lenFinishPaper() {
     for (int i = 0; i < 4 && VIDEO::Draw != &VIDEO::Blank; i++)
         VIDEO::Draw(VIDEO::tStatesPerLine, false);
     CPU::tstates = pre;
+}
+
+// Quorum 1024: #00 D2 has picked the other raster. Between two frames: move the anchors
+// and re-arm both machines the way EndFrame has just done.
+void VIDEO::quorumRasterSet() {
+    const int d = (Quorum::kvRaster() ? TS_SCREEN_PENTAGON - Quorum::kKvRasterShift : TS_SCREEN_PENTAGON) - tStatesScreen;
+    tStatesScreen += d;
+    tStatesBorder += d;
+    linedraw_cnt = lin_end;
+    tstateDraw = tStatesScreen;
+    lastBrdTstate = tStatesBorder;
+    brdnextframe = true;
+#ifdef VGA_HDMI
+    pickVideoMode();
+#endif
 }
 
 IRAM_ATTR void VIDEO::EndFrame() {

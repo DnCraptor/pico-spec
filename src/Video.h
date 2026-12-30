@@ -170,7 +170,9 @@ public:
 #ifdef VGA_HDMI
   // Hot video mode switch (no reboot)
   static void changeMode();
+  static void pickVideoMode();
 #endif
+  static void quorumRasterSet();
 
   // Video draw functions
   static void EndFrame();

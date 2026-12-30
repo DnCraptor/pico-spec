@@ -5290,7 +5290,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                         string arch = Config::arch;
                         string romset = Config::romSet;
                         uint8_t opt2 = 0;
-                        if (arch_num == qu_row) { // Quorum 64 / 128: 48K and Pentagon romsets (Quorum.h)
+                        if (arch_num == qu_row) { // Quorum: 48K and Pentagon romsets (Quorum.h)
                             menu_level = 2;
                             menu_curopt = 1;
                             menu_saverect = true;
@@ -5299,9 +5299,10 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                             if (ext_ram)
 #endif
                                 qm += MENU_QUORUMS_128;
+                            if (ext_ram) qm += MENU_QUORUMS_256;
                             opt2 = menuRun(qm);
                             if (opt2) {
-                                static const char* const qsets[] = { "48Kq64", "48Kq64o", "128Kq", "128Kq+" };
+                                static const char* const qsets[] = { "48Kq64", "48Kq64o", "128Kq", "128Kq+", "128Kq256", "128Kq1024" };
                                 arch = opt2 <= 2 ? "48K" : "Pentagon";
                                 romset = qsets[opt2 - 1];
                                 menu_curopt = opt2;
@@ -5526,7 +5527,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                             // Murmuzavr extends Pentagon paging (#AFF7 planes over #7FFD),
                             // and ESPectrum::setup drops the count at boot on anything else
                             // — say so here instead of letting the pick vanish silently.
-                            if (!(Config::arch == "Pentagon" || Config::arch == "P512" ||
+                            if (g_quorum || !(Config::arch == "Pentagon" || Config::arch == "P512" ||
                                   Config::arch == "P1024")) {
                                 osdCenteredMsg(Config::lang
                                     ? " Murmuzavr: solo Pentagon 128/512/1024 "

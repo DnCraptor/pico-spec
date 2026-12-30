@@ -1562,10 +1562,11 @@ static const char *MENU_ROMSBYTE[2] = { MENU_ROMSBYTE_EN, MENU_ROMSBYTE_ES };
 #define MENU_LENINGRADS "Leningrad-1\n" "Leningrad-2\n"
 static const char *MENU_LENINGRAD[2] = { MENU_ARCH_EN MENU_LENINGRADS, MENU_ARCH_ES MENU_LENINGRADS };
 
-// Quorum 64 / 128 (Quorum.h). CP/M = the original ROM without TR-DOS. The 128s are the
-// last rows: RP2040 without SD / PSRAM has no pages for them.
+// Quorum (Quorum.h). CP/M = the original ROM without TR-DOS. The 128s and up are the
+// last rows: RP2040 without SD / PSRAM has no pages for them, nothing has for the 256 / 1024.
 #define MENU_QUORUMS_64 "Quorum 64\n" "Quorum 64 CP/M ROM\n"
 #define MENU_QUORUMS_128 "Quorum 128\n" "Quorum 128+ (AY)\n"
+#define MENU_QUORUMS_256 "Quorum 256\n" "Quorum 1024\n"
 static const char *MENU_QUORUM[2] = { MENU_ARCH_EN MENU_QUORUMS_64, MENU_ARCH_ES MENU_QUORUMS_64 };
 
 static const char *MENU_BYTE_COBMECT_MODE[2] = { "COBMECT. Mode\n", "COBMECT. Mode\n" };

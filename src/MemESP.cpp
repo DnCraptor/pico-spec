@@ -713,6 +713,7 @@ static mem_desc_t temp[8] = {
 #endif
 };
 mem_desc_t* MemESP::ram = temp;
+bool MemESP::extPages = false;
 bool MemESP::newSRAM = false;
 int ram_pages = 2, butter_pages = 0, psram_pages = 0, swap_pages = 0;
 

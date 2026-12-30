@@ -699,11 +699,12 @@ menu (all variants, RP2040 included). The facts and constants are in `Leningrad.
   `MainScreen_Blank`, so other machines pay one test per line; ULA timing Early/Late is
   forced to Early.
 
-## Quorum 64 / 128 / 128+ (`src/Quorum.*`) — ported from pico-speccy, NOT hw-tested
+## Quorum 64 / 128 / 128+ / 256 / 1024 (`src/Quorum.*`) — ported from pico-speccy, NOT hw-tested
 
 Romsets `"48Kq64"` / `"48Kq64o"` (original CP/M ROM) under arch 48K, `"128Kq"` / `"128Kq+"`
-(AY) under Pentagon. Ports and timing: `Quorum.h`. Source commits downstream: efd96430,
-e7fc70e4, 2027dee7, edf803c0, 790fd883. Quorum 256/1024 and Navigator were not taken.
+(AY) / `"128Kq256"` / `"128Kq1024"` under Pentagon. Ports and timing: `Quorum.h`. Source
+commits downstream: efd96430, e7fc70e4, 2027dee7, edf803c0, 790fd883. Quorum 512 and
+Navigator were not taken.
 
 - `g_quorum` is set only by `Quorum::reset()` (end of `CPU::reset`). Until then
   `requestMachine` runs with the PREVIOUS machine's value: use `Quorum::model()` there.
@@ -716,6 +717,13 @@ e7fc70e4, 2027dee7, edf803c0, 790fd883. Quorum 256/1024 and Navigator were not t
   sets D7 only on the NMI + Caps Shift path. Not a bug.
 - `roms.h` DEFINES the raw images as `static const`: include it from one more .cpp and
   16 KB+ of flash is duplicated. That is why `bindQuorumRoms()` lives in Config.cpp.
+- 256 / 1024 are the 128+ (`g_quorum` 3) with 16 / 64 pages: `bankLatch` keeps only #7FFD
+  D0-D2, the page is `topPage()` from `s_p7ffd`. `MemESP::extPages` false (no PSRAM, no card)
+  folds them to 8 pages.
+- **1024: #00 D2 / D4 are settings of its menu, a reset and the NMI keep them.** D2 = 0 is the
+  "Quorum" raster (`Quorum::kvRaster()`): 48K frame length, sound rate and video mode. A write
+  that flips D2 only sets `rasterPending`; `ESPectrum::loop` applies it between frames.
+- Murmuzavr is not for a Quorum: setup() clamps the page count, the menu refuses.
 - The 64 shares Leningrad-1's cyclic border (`g_len_wrap`).
 - Left out: the downstream's "keys to guest" mode (F1-F6, arrows, Backspace on #7E).
 

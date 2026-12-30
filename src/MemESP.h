@@ -324,6 +324,7 @@ class MemESP
 public:
     static mem_desc_t rom[64];
     static mem_desc_t* ram;
+    static bool extPages;      // ram[] has MEM_PG_CNT + 2 pages (setup found PSRAM or a card), else 8
 
     static bool newSRAM;
 

@@ -748,6 +748,8 @@ static void powerOnDramFill(uint8_t *p, uint32_t page) {
   }
 }
 
+static void setFrameAudio();
+
 void ESPectrum::setup() {
   //=======================================================================================
   // INIT FILESYSTEM
@@ -846,8 +848,8 @@ void ESPectrum::setup() {
   // reach the menu and undo it. Config::mem_pg_cnt keeps the pick, so coming back to a
   // Pentagon does not need it re-entered.
   MEM_PG_CNT = Config::mem_pg_cnt;
-  if (MEM_PG_CNT > 64 && !(Config::arch == "Pentagon" || Config::arch == "P512" ||
-                           Config::arch == "P1024")) {
+  if (MEM_PG_CNT > 64 && (Quorum::model() || !(Config::arch == "Pentagon" || Config::arch == "P512" ||
+                           Config::arch == "P1024"))) {     // a Quorum has paging of its own
     Debug::log("setup: Murmuzavr %u pages dropped — %s is not Pentagon",
                (unsigned)MEM_PG_CNT, Config::arch.c_str());
     Debug::log2SD("setup: MEM_PG_CNT %u -> 64 (arch=%s, Murmuzavr is Pentagon-only)",
@@ -892,6 +894,7 @@ void ESPectrum::setup() {
     mem_desc_t *temp = MemESP::ram;
     MemESP::ram = new mem_desc_t[MEM_PG_CNT + 2];
     memcpy(MemESP::ram, temp, sizeof(mem_desc_t) * 8);
+    MemESP::extPages = true;
     Debug::log("setup: after memcpy: ram5=%p ram7=%p", MemESP::ram[5].direct(), MemESP::ram[7].direct());
 #if PICO_RP2040
     // RP2040: page 0 goes to external backing to save heap for framebuffer.
@@ -1160,31 +1163,7 @@ void ESPectrum::setup() {
         ZiFi::init();
 #endif
 
-  if (Config::arch == "48K" || Config::arch == "Profi") {
-    samplesPerFrame = ESP_AUDIO_SAMPLES_48;
-    audioOverSampleDivider = ESP_AUDIO_OVERSAMPLES_DIV_48;
-    audioAYDivider = ESP_AUDIO_AY_DIV_48;
-    audioSampleDivider = ESP_AUDIO_SAMPLES_DIV_48;
-
-    Audio_freq = ESP_AUDIO_FREQ_48;
-    tstatesPerSampleFP = (TSTATES_PER_FRAME_48 << 8) / ESP_AUDIO_SAMPLES_48;
-  } else if (Config::arch == "128K" || Config::arch == "ALF") {
-    samplesPerFrame = ESP_AUDIO_SAMPLES_128;
-    audioOverSampleDivider = ESP_AUDIO_OVERSAMPLES_DIV_128;
-    audioAYDivider = ESP_AUDIO_AY_DIV_128;
-    audioSampleDivider = ESP_AUDIO_SAMPLES_DIV_128;
-    Audio_freq = ESP_AUDIO_FREQ_128;
-    tstatesPerSampleFP = (TSTATES_PER_FRAME_128 << 8) / ESP_AUDIO_SAMPLES_128;
-  } else { /// if (Config::arch == "P512" || Config::arch == "Pentagon") {
-    samplesPerFrame = ESP_AUDIO_SAMPLES_PENTAGON;
-    audioOverSampleDivider = ESP_AUDIO_OVERSAMPLES_DIV_PENTAGON;
-    audioAYDivider = ESP_AUDIO_AY_DIV_PENTAGON;
-    audioSampleDivider = ESP_AUDIO_SAMPLES_DIV_PENTAGON;
-    Audio_freq = ESP_AUDIO_FREQ_PENTAGON;
-    tstatesPerSampleFP = (TSTATES_PER_FRAME_PENTAGON << 8) / ESP_AUDIO_SAMPLES_PENTAGON;
-  }
-
-  audioCOVOXDivider = audioAYDivider;
+  setFrameAudio();
 
   Debug::log("setup: init_sound begin");
   Debug::log2SD("setup: init_sound begin arch=%s freq=%d", Config::arch.c_str(), (int)Audio_freq);
@@ -1349,6 +1328,50 @@ void ESPectrum::setup() {
   // &loopTaskHandle, 0);
 }
 
+// Samples per frame and the oversampling dividers, by the machine's frame length.
+// Profi shares the 48K frame timing (69888 T / 624 samples) — it MUST take the
+// 48K branch here. Otherwise it falls through to the Pentagon branch (640
+// samples/frame) and over-feeds the 31250 Hz DAC by ~2.6%
+// (640*50.08fps = 32051 > 31250), causing ring overrun → periodic clicks/buzz.
+static void setFrameAudio() {
+  using E = ESPectrum;
+  if (Config::arch == "48K" || Config::arch == "Profi" || Quorum::kvRaster()) {
+    E::samplesPerFrame = ESP_AUDIO_SAMPLES_48;
+    E::audioOverSampleDivider = ESP_AUDIO_OVERSAMPLES_DIV_48;
+    E::audioAYDivider = ESP_AUDIO_AY_DIV_48;
+    E::audioSampleDivider = ESP_AUDIO_SAMPLES_DIV_48;
+    E::Audio_freq = ESP_AUDIO_FREQ_48;
+    E::tstatesPerSampleFP = (TSTATES_PER_FRAME_48 << 8) / ESP_AUDIO_SAMPLES_48;
+  } else if (Config::arch == "128K" || Config::arch == "ALF") {
+    E::samplesPerFrame = ESP_AUDIO_SAMPLES_128;
+    E::audioOverSampleDivider = ESP_AUDIO_OVERSAMPLES_DIV_128;
+    E::audioAYDivider = ESP_AUDIO_AY_DIV_128;
+    E::audioSampleDivider = ESP_AUDIO_SAMPLES_DIV_128;
+    E::Audio_freq = ESP_AUDIO_FREQ_128;
+    E::tstatesPerSampleFP = (TSTATES_PER_FRAME_128 << 8) / ESP_AUDIO_SAMPLES_128;
+  } else { /// if (Config::arch == "P512" || Config::arch == "Pentagon") {
+    E::samplesPerFrame = ESP_AUDIO_SAMPLES_PENTAGON;
+    E::audioOverSampleDivider = ESP_AUDIO_OVERSAMPLES_DIV_PENTAGON;
+    E::audioAYDivider = ESP_AUDIO_AY_DIV_PENTAGON;
+    E::audioSampleDivider = ESP_AUDIO_SAMPLES_DIV_PENTAGON;
+    E::Audio_freq = ESP_AUDIO_FREQ_PENTAGON;
+    E::tstatesPerSampleFP = (TSTATES_PER_FRAME_PENTAGON << 8) / ESP_AUDIO_SAMPLES_PENTAGON;
+  }
+
+  E::audioCOVOXDivider = E::audioAYDivider;
+}
+
+// Quorum 1024: #00 D2 has picked the other raster (Quorum.h). The sample rate is the same,
+// only the frame's share of it changes, so the PCM timer stays.
+static void quorumRasterApply() {
+  Quorum::rasterPending = false;
+  if (!g_quorum) return;
+  CPU::updateStatesInFrame();
+  ESPectrum::target = Quorum::kvRaster() ? MICROS_PER_FRAME_48 : MICROS_PER_FRAME_PENTAGON;
+  setFrameAudio();
+  VIDEO::quorumRasterSet();
+}
+
 //=======================================================================================
 // RESET
 //=======================================================================================
@@ -1498,35 +1521,7 @@ void ESPectrum::reset(uint8_t romInUse) {
     if (Config::dma_mode) Z80DMA::reset();
 #endif
 
-  // Set samples per frame and AY_emu flag depending on arch
-  // Profi shares the 48K frame timing (69888 T / 624 samples) — it MUST take the
-  // 48K branch here, exactly like setup() does. Otherwise it falls through to the
-  // Pentagon branch (640 samples/frame) and over-feeds the 31250 Hz DAC by ~2.6%
-  // (640*50.08fps = 32051 > 31250), causing ring overrun → periodic clicks/buzz.
-  if (Config::arch == "48K" || Config::arch == "Profi") {
-    samplesPerFrame = ESP_AUDIO_SAMPLES_48;
-    audioOverSampleDivider = ESP_AUDIO_OVERSAMPLES_DIV_48;
-    audioAYDivider = ESP_AUDIO_AY_DIV_48;
-    audioSampleDivider = ESP_AUDIO_SAMPLES_DIV_48;
-    Audio_freq = ESP_AUDIO_FREQ_48;
-    tstatesPerSampleFP = (TSTATES_PER_FRAME_48 << 8) / ESP_AUDIO_SAMPLES_48;
-  } else if (Config::arch == "128K" || Config::arch == "ALF") {
-    samplesPerFrame = ESP_AUDIO_SAMPLES_128;
-    audioOverSampleDivider = ESP_AUDIO_OVERSAMPLES_DIV_128;
-    audioAYDivider = ESP_AUDIO_AY_DIV_128;
-    audioSampleDivider = ESP_AUDIO_SAMPLES_DIV_128;
-    Audio_freq = ESP_AUDIO_FREQ_128;
-    tstatesPerSampleFP = (TSTATES_PER_FRAME_128 << 8) / ESP_AUDIO_SAMPLES_128;
-  } else { /// if (Config::arch == "P512" || Config::arch == "Pentagon") {
-    samplesPerFrame = ESP_AUDIO_SAMPLES_PENTAGON;
-    audioOverSampleDivider = ESP_AUDIO_OVERSAMPLES_DIV_PENTAGON;
-    audioAYDivider = ESP_AUDIO_AY_DIV_PENTAGON;
-    audioSampleDivider = ESP_AUDIO_SAMPLES_DIV_PENTAGON;
-    Audio_freq = ESP_AUDIO_FREQ_PENTAGON;
-    tstatesPerSampleFP = (TSTATES_PER_FRAME_PENTAGON << 8) / ESP_AUDIO_SAMPLES_PENTAGON;
-  }
-
-  audioCOVOXDivider = audioAYDivider;
+  setFrameAudio();
 
   init_sound();
   pcm_setup(Audio_freq);
@@ -2717,6 +2712,7 @@ void ESPectrum::loop() {
     beeperTstatesInSample = 0;
 
     CPU::loop();
+    if (__builtin_expect(Quorum::rasterPending, 0)) quorumRasterApply();
 
 #if !PICO_RP2040
     if (profi_spi_boot) {
