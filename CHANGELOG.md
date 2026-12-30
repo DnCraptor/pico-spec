@@ -2,9 +2,13 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.35 - 2026-12-30
+
+- CMake option `-DCPU_MHZ=252` builds the RP2040 boards for 252 MHz. A Murmulator 2 whose RP2040 gets wrong words from the flash cache at 378 MHz hangs or restarts in a loop (252 MHz is not confirmed on the board yet)
+
 ## 1.2.34 - 2026-12-30
 
-- VGA / HDMI: the second core no longer touches the flash once the picture runs. It polled from flash code all the time, and the HDMI line interrupt called `memset` there on every line. On a Murmulator 2 with an RP2040 the second core crashed on a wrong word from the flash cache (the fix is not confirmed on the board yet)
+- VGA / HDMI: the second core no longer touches the flash once the picture runs. It polled from flash code all the time, and the HDMI line interrupt called `memset` there on every line. The crash of the second core on a Murmulator 2 is gone, the first core then crashed the same way (see 1.2.35)
 - Flash speed back to what it was before 1.2.33: the board read it without errors at both speeds
 - `HANG_LOG` also records where the second core stopped
 

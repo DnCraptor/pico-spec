@@ -736,11 +736,13 @@ For a board without a debug probe. `/hang.txt` in the SD root gets a line per se
 32 stack words; the board resets by itself to write them. Resolve with addr2line on THAT build's ELF.
 "interrupts off" = the core sat with PRIMASK set, no address then. Core1 that stops turning for 3 s
 is recorded too.
-**What it found on a Murmulator 2 (RP2040, 378 MHz)**: core1 crashed on a literal that arrived as the
-word of another address in the same XIP cache set, one that core0's timer handler was reading. The
-flash itself read without errors at clk/4 and clk/6, and core0 alone ran on. Hence core1 keeps out of
-the flash with VGA / HDMI; `hdmi.c` / `vga.c` are built with `-fno-tree-loop-distribute-patterns`, or
-GCC puts `memset` into the line interrupt. Not hw-confirmed yet; TFT and TV still use flash on core1.
+**What it found on a Murmulator 2 (RP2040, 378 MHz, 1.30 V)**: a literal load returns the word of the
+access before it (the other half of the cache line, the instruction word just fetched, or what the
+other core fetched), so the core faults on a garbage pointer. With core1 kept out of the flash core0
+does it alone, mostly in the same place (`time_reached`, 1003daa6). The flash itself reads clean at
+clk/4 and clk/6: it is the XIP cache path that does not hold 378 MHz on this chip, not the flash clock.
+`-DCPU_MHZ=252` is the answer being tested. `hdmi.c` / `vga.c` are built with
+`-fno-tree-loop-distribute-patterns`, or GCC puts `memset` into the line interrupt.
 
 ## Tools
 

@@ -928,9 +928,8 @@ void __scratch_x("render") render_core() {
     sem_release(&graphics_init_done_semaphore);
     sem_acquire_blocking(&vga_start_semaphore);
     // From here on core1 stays out of the flash with VGA / HDMI: the calls below and the
-    // line interrupts run from RAM (the TFT and TV drivers still use some flash code). On an RP2040 at 378 MHz two cores in the XIP cache can get
-    // each other's words (seen on a Murmulator 2: a literal arrived as the word 0x34000 above,
-    // same cache set, from the timer handler core0 was in).
+    // line interrupts run from RAM (the TFT and TV drivers still use some flash code), so
+    // the two cores do not wait for each other at the flash cache.
     while (true) {
 #if HANG_LOG
         hanglog_core1();
