@@ -4917,6 +4917,14 @@ void Z80::decodeDDFD(RegisterPair& regIXY) {
                 REG_DE--;
                 if (Tape::Save()) {
                     REG_PC = 0x555;
+                    // The RET goes to SA/LD-RET (0x053F), which reports BREAK while Space is
+                    // down. On a real machine the leader outlasts the "press any key" press;
+                    // here no time has passed, and saving with Space broke off after the
+                    // header. So skip that check and do the EI it ends with.
+                    if (MemESP::readword(REG_SP) == 0x053F) {
+                        REG_SP += 2;
+                        ffIFF1 = ffIFF2 = true;
+                    }
                 } else {            // no card / no file: the ROM saves as sound
                     regA = a;
                     regIXY.word--;

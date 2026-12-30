@@ -655,6 +655,8 @@ the source commits.
 - **Tape SAVE**: the SA-BYTES trap (`Z80_JLS.cpp`, PC 0x04D4, HL = the ROM's leader length)
   appends blocks to `/saved.tap`. No card → `Tape::Save()` returns false and the ROM saves
   as sound. The tape in the deck is never written.
+  After a trapped block the ROM's BREAK test (0x053F) is skipped: the Space of "press any
+  key" is still down and used to end SAVE after the header. Checked in picoem (MURM2_P2).
 - **Mouse port #FADF** is the same on every machine: bits 0-2 = R/L/M, bit 3 = 1, bits 4-7 =
   wheel counter. The counter powers up at 0x0F so that an untouched mouse reads 0xFF;
   software takes any other idle value for a pressed button.
