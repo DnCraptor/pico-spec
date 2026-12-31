@@ -136,7 +136,7 @@ You can flash the binaries directly to the board: [Releases](https://github.com/
 
 ## Builds
 
-File name: `<board><chip>-spec-<video>[-PCM5122]-<version>.uf2`, for example `m2p2-spec-VGA-HDMI-1.2.31.uf2`.
+File name: `<board><chip>-spec-<video>[-PCM5122]-<version>.uf2`, for example `m2p2-spec-VGA-HDMI-1.2.42.uf2`.
 
 | Prefix | Board | Chip | Video |
 |---|---|---|---|
@@ -157,9 +157,10 @@ File name: `<board><chip>-spec-<video>[-PCM5122]-<version>.uf2`, for example `m2
 | What | Why | Where |
 |---|---|---|
 | Timex 512-pixel mode is shown as 256 pixels ([issue 58](https://github.com/DnCraptor/pico-spec/issues/58)) | each pair of pixels is merged into one | `src/Video.cpp:2789` |
-| RP2350-PiZero: the picture disappears on some HDMI monitors ([issue 26](https://github.com/DnCraptor/pico-spec/issues/26)) | cause not found, reported on 1.2.J | `CMakeLists.txt:99` (clock) |
+| RP2350-PiZero: the picture disappears on some HDMI monitors ([issue 26](https://github.com/DnCraptor/pico-spec/issues/26)) | cause not found, reported on 1.2.J | `CMakeLists.txt:121` (clock) |
 | Hardware TV output (`-DTV=ON`) is not released | never tried on Murmulator 2; the pin now comes from the board | `drivers/tv/tv.h:8` |
-| Compiler warnings are switched off | about a thousand, mostly unused variables and signed comparisons; the dangerous ones are fixed | `CMakeLists.txt:427` |
+| HDMI audio: a cheap USB 2.0 capture device will probably lose the picture | the sound needs another coding of the signal, and that device dropped it without sound too; monitors take it | `drivers/hdmi/hdmi.c:992` |
+| Compiler warnings are switched off | about a thousand, mostly unused variables and signed comparisons; the dangerous ones are fixed | `CMakeLists.txt:435` |
 
 ## Keyboard functions
 

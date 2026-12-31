@@ -2,7 +2,7 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
-## 1.2.42 - 2026-12-31
+## 1.2.42 - 2026-12-31 (release)
 
 - 48K machines on an RP2040 without a card and PSRAM have all 48 KB: there was no memory behind #C000-#FFFF
 - Start without a card and PSRAM: the fill of the ZX pages read past the end of the page table
