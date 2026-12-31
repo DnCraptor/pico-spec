@@ -1014,6 +1014,31 @@ void graphics_set_palette(uint8_t i, uint32_t color888) {
     hdmi_write_pair(conv_color64, i, color888);
 };
 
+#if HDMI_TEST
+// 1 as it is, 2 the character pairs of Murmulator OS, 3 dark screen, 4 both,
+// 5 soft clock pads, 6 soft data pads, 7 all pads soft
+void hdmi_test_variant(int n) {
+    if (!conv_color) return;
+    const bool old_pairs = n == 2 || n == 4, dark = n == 3 || n == 4;
+    uint64_t *cc64 = (uint64_t *)conv_color;
+    for (int i = 0; i < 240; i++) {
+        const uint32_t c = (dark && i == 7) ? 0 : palette[i];
+        if (old_pairs) {
+            cc64[i * 2] = get_ser_diff_data(tmds_encoder(c >> 16), tmds_encoder(c >> 8), tmds_encoder(c));
+            cc64[i * 2 + 1] = cc64[i * 2] ^ 0x0003ffffffffffffull;
+        } else
+            hdmi_write_pair(cc64, i, c);
+    }
+    for (int i = 0; i < 8; i++) {
+        const uint pin = HDMI_BASE_PIN + i;
+        const bool clk = pin >= beginHDMI_PIN_clk && pin < beginHDMI_PIN_clk + 2;
+        const bool soft = n == 7 || n == (clk ? 5 : 6);
+        gpio_set_drive_strength(pin, soft ? GPIO_DRIVE_STRENGTH_8MA : GPIO_DRIVE_STRENGTH_12MA);
+        gpio_set_slew_rate(pin, soft ? GPIO_SLEW_RATE_SLOW : GPIO_SLEW_RATE_FAST);
+    }
+}
+#endif
+
 #define RGB888(r, g, b) ((r<<16) | (g << 8 ) | b )
 
 // Profi DS80 "packed nibble" mode:

@@ -690,7 +690,9 @@ the source commits.
   where a capture card confirmed it). f91cf7d6 (1.2.x, 2026-06) had made pairs of 9 or 11 ones: +-640 per line
   on a plain fill. On a Murmulator 2 (RP2040) a cheap USB 2.0 capture device showed "no signal" with it while
   the log had HDMI detected, no serializer underrun and a steady 32 us line; M-OS 0.5.2 (balanced pairs) worked
-  there. Whether 1.2.37 cures it is not confirmed yet.
+  there. With 1.2.37 the device shows a clean picture, but for 3 frames out of 22 (0.1 s of 0.73 s), then its
+  own "no signal" bars, for ever. Open: `-DHDMI_TEST=ON` cycles through the remaining differences from M-OS
+  (character pairs, dark screen, pads); the clock, 252 against M-OS's 378 MHz, is tested with `cpu 252` in M-OS.
 
 ## Leningrad-1 / Leningrad-2 (`src/Leningrad.*`) — ported from pico-speccy, NOT hw-tested
 
