@@ -459,9 +459,6 @@ void Config::requestMachine(const string& newArch, const string& newRomSet)
     bindQuorumRoms();       // over the 48K / Pentagon set bound above
 }
 
-// RAM fallback for Config when no SD card
-static string nvs_ram_buf;
-
 static bool nvs_get_str(const char* key, string& v, const vector<string>& sts) {
     string k = key; k += '=';
     for(const string& s: sts) {
@@ -731,20 +728,6 @@ extern "C" uint8_t TFT_FLAGS;
 extern "C" uint8_t TFT_INVERSION;
 #endif
 
-// Parse NVS data from a raw string into vector of lines
-static void nvs_parse_lines(const string& data, vector<string>& sts) {
-    string s;
-    for (char c : data) {
-        if (c == '\n') {
-            sts.push_back(s);
-            s.clear();
-        } else {
-            s += c;
-        }
-    }
-    if (!s.empty()) sts.push_back(s);
-}
-
 // Read config from FS
 void Config::load() {
     initHotkeys(); // fill defaults before overriding from NVS
@@ -778,8 +761,6 @@ void Config::load() {
             }
         }
         fclose2(handle);
-    } else if (!nvs_ram_buf.empty()) {
-        nvs_parse_lines(nvs_ram_buf, sts);
     } else {
         return;
     }
@@ -1099,14 +1080,11 @@ void Config::load() {
 // of a single big buffer OOMs (see CLAUDE.md RP2040 rules).
 struct NvsWriter {
     FIL* f = nullptr;       // file target
-    string* ram = nullptr;  // RAM fallback target (no SD)
     bool ok = true;
     void write(const char* s, size_t n) {
         if (f) {
             UINT bw;
             if (f_write(f, s, n, &bw) != FR_OK || bw != n) ok = false;
-        } else if (ram) {
-            ram->append(s, n);
         }
     }
 };
@@ -1139,7 +1117,9 @@ static void nvs_set_sc(NvsWriter& buf, const char* name, signed char val) {
 // live settings as the user's own default (see "Save as Default").
 void Config::save(const char* path) {
     const bool toDefault = (path != nullptr);
-    if (toDefault && !FileUtils::fsMount) return; // no SD: nothing to persist a default to
+    // No card: the settings live in the statics until the power goes, load() runs at boot only.
+    // A text copy in RAM (nobody read it) ended in "Out of memory" on an RP2040 with a menu open.
+    if (!FileUtils::fsMount) return;
     string nvs_path_s = toDefault ? path : STORAGE_NVS;
     string nvs_tmp_s = nvs_path_s + ".tmp";
     const char* nvs_tmp = nvs_tmp_s.c_str();
@@ -1177,14 +1157,9 @@ void Config::save(const char* path) {
             if (!handle) Debug::log("Config::save FAILED — cannot open %s", nvs_tmp);
         }
     }
+    if (!handle) return;
     NvsWriter buf;
-    if (handle) {
-        buf.f = handle;
-    } else {
-        // No SD target — keep config in RAM for session persistence
-        nvs_ram_buf.clear();
-        buf.ram = &nvs_ram_buf;
-    }
+    buf.f = handle;
     nvs_set_u16(buf,"cpu_mhz", cpu_mhz);
     nvs_set_u16(buf,"max_flash_freq", max_flash_freq);
     nvs_set_u16(buf,"max_psram_freq", max_psram_freq);
@@ -1425,9 +1400,6 @@ void Config::save(const char* path) {
                 Debug::log("Config::save FAILED — rename error (rn=%d)", rn);
                 // Leave .tmp behind for manual recovery if needed.
             } else if (!toDefault) {
-                // File is authoritative — drop any stale RAM copy
-                nvs_ram_buf.clear();
-                nvs_ram_buf.shrink_to_fit();
                 // storage.nvs now holds exactly this state, so a later save in
                 // the same session is no longer "defaults over an unread file"
                 // and must not be blocked by the guard above.

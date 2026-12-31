@@ -74,7 +74,7 @@ endif()
 # region — but excluded on flash-constrained 2MB RP2040 builds via the SDK's
 # PICO_RP2040 macro directly in the source guards (no separate define needed).
 
-set (PORT_VERSION "1.2.40")
+set (PORT_VERSION "1.2.41")
 string(LENGTH "${PORT_VERSION}" PORT_VERSION_LEN)
 
 # Target board (default: PICO_PC; override with -D flags, e.g. cmake -DMURM2=ON)

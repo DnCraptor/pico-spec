@@ -2,6 +2,10 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.41 - 2026-12-31
+
+- Without a card on an RP2040 a change of the machine, or of any other setting saved from a submenu, froze the emulator: the settings were also written to a copy in RAM, which nobody read, and the memory ran out. The copy is gone on all boards
+
 ## 1.2.40 - 2026-12-31
 
 - RP2040: all boards start at 252 MHz, not 378. Not every RP2040 holds 378 MHz: a Murmulator 2 hung with it. It is still in the menu (Overclock > CPU frequency)
