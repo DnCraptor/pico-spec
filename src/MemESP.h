@@ -349,6 +349,7 @@ public:
     static const uint8_t* overlayBase[8];
     static const uint8_t* overlayPtr[8];
     static uint8_t        overlayCount;
+    static uint32_t       overlayMap[8][2];   // bit n: the overlay changes something in 256-byte block n
     // ov == nullptr unregisters `base`. Call at ROM-bank assignment.
     static void registerOverlay(const uint8_t* base, const uint8_t* ov);
     static inline void clearOverlays() { overlayCount = 0; }  // call before re-binding a machine's ROMs
@@ -357,13 +358,13 @@ public:
             if (overlayBase[i] == p) return overlayPtr[i];
         return nullptr;
     }
+    static uint8_t overlayRead(const uint8_t* p, uint16_t off);  // page 0 while there are overlays
     // Read byte `off` (0..0x3FFF) from page `page` whose bank pointer is `p`,
     // applying any registered page-0 ROM overlay. Use at EVERY ROM read fast path
     // (readbyte, fetchOpcode, the Z80 core's inline fetch) so overlays are consistent.
     static inline uint8_t romPeek(uint8_t page, uint8_t* p, uint16_t off) {
         if (__builtin_expect(overlayCount != 0, 0) && page == 0) {
-            const uint8_t* ov = overlayFor(p);
-            if (ov) return rom_overlay_byte(ov, p, off);
+            return overlayRead(p, off);
         }
         // Accessor-mode bank (sync() deferred the 16KB load): serve per-byte.
         if (__builtin_expect(p == nullptr, 0)) return accessorRead(page, off);

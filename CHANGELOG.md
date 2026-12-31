@@ -2,6 +2,12 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.40 - 2026-12-31
+
+- RP2040: all boards start at 252 MHz, not 378. Not every RP2040 holds 378 MHz: a Murmulator 2 hung with it. It is still in the menu (Overclock > CPU frequency)
+- Pentagon, Byte, Quorum, the Spanish and +2 machines, TR-DOS 5.03 / 5.04TM: code in the ROM runs faster. Without it a Pentagon on an RP2040 at 252 MHz did not reach full speed in the ROM
+- The freeze recorder (`HANG_LOG`) and the CMake option `CPU_MHZ` are gone
+
 ## 1.2.39 - 2026-12-31
 
 - HDMI without audio: the signal is coded as in 1.2.17 again (and in Murmulator OS). A USB capture device that showed "no signal" keeps the picture with it. The coding of 1.2.37 is only used while the sound goes over HDMI

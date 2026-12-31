@@ -742,21 +742,18 @@ Navigator were not taken.
 - The 64 shares Leningrad-1's cyclic border (`g_len_wrap`).
 - Left out: the downstream's "keys to guest" mode (F1-F6, arrows, Backspace on #7E).
 
-## Hang recorder (`src/HangLog.*`, CMake `-DHANG_LOG=ON`, RP2040 only, off in releases)
+## RP2040 runs at 252 MHz by default (since 1.2.40), 378 is a choice in the Overclock menu
 
-For a board without a debug probe. `/hang.txt` in the SD root gets a line per second for the first
-60 s and, after core0 polls no input for 6 s or takes a HardFault (a panic ends in one), PC, LR and
-32 stack words; the board resets by itself to write them. Resolve with addr2line on THAT build's ELF.
-"interrupts off" = the core sat with PRIMASK set, no address then. Core1 that stops turning for 3 s
-is recorded too.
-**What it found on a Murmulator 2 (RP2040, 378 MHz, 1.30 V)**: a literal load returns the word of the
-access before it (the other half of the cache line, the instruction word just fetched, or what the
-other core fetched), so the core faults on a garbage pointer. With core1 kept out of the flash core0
-does it alone, mostly in the same place (`time_reached`, 1003daa6). The flash itself reads clean at
-clk/4 and clk/6: it is the XIP cache path that does not hold 378 MHz on this chip, not the flash clock.
-`-DCPU_MHZ=252` cures it (hw-confirmed: picture on a monitor, F1, no
-fault; an HDMI capture device still shows nothing, cause unknown: in picoem the frame is exactly 800x525
-with 96/48/16 and 10/2/33 blanking and legal TMDS codes). `hdmi.c` / `vga.c` are built with
+A Murmulator 2 with an RP2040 hung at 378 MHz / 1.30 V, before F1 or a second after the picture. Recorded on the
+board: a literal load returns the word of the access before it (the other half of the cache line, the instruction
+word just fetched, or what the other core fetched), so the core faults on a garbage pointer. With core1 kept out of
+the flash core0 does it alone. The flash itself reads clean at clk/4 and clk/6: it is the XIP cache path that does
+not hold 378 MHz on that chip, not the flash clock. 252 cures it (hw-confirmed). `CPU_MHZ` is set in CMakeLists.txt
+by the board; `storage.nvs` is per version, so an old 378 does not come along.
+At 252 a machine whose ROM is an overlay (Pentagon, Byte, Quorum) needs `MemESP::overlayRead` in RAM with its map of
+changed blocks: searching the runs on every ROM read took a Pentagon to 21.5 ms per frame of 20.5 (picoem with
+112 cycles per flash cache miss; 18.7 now, 48K 16.1, 128K 13.6).
+With VGA / HDMI core1 stays out of the flash (`render_core`); `hdmi.c` / `vga.c` are built with
 `-fno-tree-loop-distribute-patterns`, or GCC puts `memset` into the line interrupt.
 
 ## Tools

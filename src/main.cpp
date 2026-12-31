@@ -14,7 +14,6 @@
 #include <hardware/flash.h>
 #include <hardware/clocks.h>
 #include <hardware/uart.h>
-#include "HangLog.h"
 #include <hardware/watchdog.h>    // watchdog_caused_reboot (boot breadcrumb)
 #if !PICO_RP2040
 #include <hardware/structs/powman.h>  // chip_reset reason decode (boot breadcrumb)
@@ -897,9 +896,6 @@ void repeat_me_for_input() {
 #ifdef KBDUSB
         tuh_task();
 #endif
-#if HANG_LOG
-        hanglog_beat();
-#endif
 }
 
 #ifdef VGA_HDMI
@@ -931,9 +927,6 @@ void __scratch_x("render") render_core() {
     // line interrupts run from RAM (the TFT and TV drivers still use some flash code), so
     // the two cores do not wait for each other at the flash cache.
     while (true) {
-#if HANG_LOG
-        hanglog_core1();
-#endif
 #ifdef VGA_HDMI
         hdmi_poll_reinit();
 #endif
@@ -1514,9 +1507,6 @@ volatile uint32_t g_tusb_assert_count = 0;
 extern "C" void picospec_tusb_assert_hook(void) { g_tusb_assert_count++; }
 
 int main() {
-#if HANG_LOG
-    hanglog_start();
-#endif
     uptime_init();   // capture pre-reboot uptime from watchdog scratch (see uptime_seconds)
 #if defined(DBG_UART_ENABLED) && defined(PICO_DEFAULT_UART)
     // Early console at the boot clock: proves bootrom/crt0 completed and logs the
@@ -1792,9 +1782,6 @@ int main() {
     sem_init(&graphics_init_done_semaphore, 0, 1);
     { extern size_t getFreeHeap(void); Debug::log("main: launching core1, freeHeap=%u", (unsigned)getFreeHeap()); }
     Debug::log2SD("main: launching core1");
-#if HANG_LOG
-    hanglog_boot();
-#endif
     multicore_launch_core1(render_core);
     sem_acquire_blocking(&graphics_init_done_semaphore);
 #if SOFTTV

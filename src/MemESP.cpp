@@ -731,25 +731,44 @@ uint8_t MemESP::romInUse = 0;
 const uint8_t* MemESP::overlayBase[8] = {0};
 const uint8_t* MemESP::overlayPtr[8]  = {0};
 uint8_t        MemESP::overlayCount   = 0;
+uint32_t       MemESP::overlayMap[8][2];
+
+// Every ROM read of a machine with an overlay (Pentagon: the 128 ROM with 4 runs changed) comes
+// here, from RAM: the search through the runs is only for the blocks that have any.
+uint8_t __not_in_flash_func(MemESP::overlayRead)(const uint8_t* p, uint16_t off) {
+    for (uint32_t i = 0; i < overlayCount; i++) {
+        if (overlayBase[i] != p) continue;
+        if ((overlayMap[i][off >> 13] >> ((off >> 8) & 31)) & 1) return rom_overlay_byte(overlayPtr[i], p, off);
+        break;
+    }
+    return p ? p[off] : accessorRead(0, off);
+}
 
 void MemESP::registerOverlay(const uint8_t* base, const uint8_t* ov) {
-    for (uint8_t i = 0; i < overlayCount; i++) {
-        if (overlayBase[i] == base) {
-            if (ov) {
-                overlayPtr[i] = ov;                       // update existing
-            } else {                                      // unregister: swap-remove
-                overlayBase[i] = overlayBase[overlayCount - 1];
-                overlayPtr[i]  = overlayPtr[overlayCount - 1];
-                overlayCount--;
-            }
-            return;
-        }
+    uint32_t i = 0;
+    while (i < overlayCount && overlayBase[i] != base) i++;
+    if (!ov) {                                        // unregister: swap-remove
+        if (i == overlayCount) return;
+        const uint32_t last = --overlayCount;
+        overlayBase[i] = overlayBase[last];
+        overlayPtr[i]  = overlayPtr[last];
+        overlayMap[i][0] = overlayMap[last][0];
+        overlayMap[i][1] = overlayMap[last][1];
+        return;
     }
-    if (ov && overlayCount < 8) {
-        overlayBase[overlayCount] = base;
-        overlayPtr[overlayCount]  = ov;
-        overlayCount++;
+    if (i == 8) return;
+    overlayBase[i] = base;
+    overlayPtr[i]  = ov;
+    overlayMap[i][0] = overlayMap[i][1] = 0;
+    const uint32_t nruns = ov[8] | (ov[9] << 8);
+    for (uint32_t k = 0; k < nruns; k++) {
+        const uint8_t* r = ov + ROM_OVERLAY_HDR + k * ROM_OVERLAY_RUN;
+        const uint32_t start = r[0] | (r[1] << 8), len = r[2] | (r[3] << 8);
+        if (!len) continue;
+        for (uint32_t b = start >> 8; b <= (start + len - 1) >> 8 && b < 64; b++)
+            overlayMap[i][b >> 5] |= 1u << (b & 31);
     }
+    if (i == overlayCount) overlayCount++;
 }
 
 #if !PICO_RP2040
