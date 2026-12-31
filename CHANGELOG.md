@@ -2,6 +2,11 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.39 - 2026-12-31
+
+- HDMI without audio: the signal is coded as in 1.2.17 again (and in Murmulator OS). A USB capture device that showed "no signal" keeps the picture with it. The coding of 1.2.37 is only used while the sound goes over HDMI
+- The build option `HDMI_TEST` is gone
+
 ## 1.2.38 - 2026-12-31
 
 - Build option `HDMI_TEST` (off): goes through variants of the HDMI signal on its own, to see which one a receiver keeps

@@ -1,4 +1,6 @@
+#if !PICO_RP2040
 #include "tmds_pair_table.h"
+#endif
 #include "graphics.h"
 #include <stdio.h>
 #include <string.h>
@@ -970,25 +972,51 @@ void __not_in_flash_func(hdmi_poll_reinit)() {
     if (hdmi_reinit_pending) hdmi_do_reinit();
 }
 
-// One palette slot = one framebuffer pixel = two equal output pixels. Their two TMDS
-// characters are legal and have 10 ones together, so the pair leaves no DC offset. The
-// pairs before had 9 or 11 ones: a plain fill (the white 48K screen) moved the level of
-// all three lanes by 640 in every line, and receivers with little margin lost the signal.
-// The second character may carry the level +-1.
-// The ends of the range have the longest runs of equal bits, so they are clamped:
-// 3-4% of the black and white level, on HDMI only.
+// One palette slot = one framebuffer pixel = two equal output pixels. Every pair of TMDS
+// characters has 10 ones: an offset in each pair adds up along a plain line, and receivers
+// with little margin lose the signal.
+// Without audio (DVI) the second character has D0-7 inverted. Do not "correct" it: it is not a
+// character of the standard, but a USB capture device that keeps this signal drops the one
+// made of legal characters (hw: Murmulator 2, 2026-12-31).
+// With Data Islands a strict HDMI receiver rejects such characters, so there the pair is legal,
+// from the table. The ends of the range have the longest runs of equal bits: clamped.
+#if !PICO_RP2040
 static inline uint8_t hdmi_level(uint32_t v) {
     v &= 0xff;
     return v < 0x08 ? 0x08 : v > 0xF6 ? 0xF6 : v;
 }
+#endif
 
 static void hdmi_write_pair(uint64_t *cc64, uint8_t slot, uint32_t rgb888) {
-    const uint16_t *r = tmds_pair_table[hdmi_level(rgb888 >> 16)];
-    const uint16_t *g = tmds_pair_table[hdmi_level(rgb888 >> 8)];
-    const uint16_t *b = tmds_pair_table[hdmi_level(rgb888)];
-    cc64[slot * 2] = get_ser_diff_data(r[0], g[0], b[0]);
-    cc64[slot * 2 + 1] = get_ser_diff_data(r[1], g[1], b[1]);
+#if !PICO_RP2040
+    if (hdmi_audio_enabled) {
+        const uint16_t *r = tmds_pair_table[hdmi_level(rgb888 >> 16)];
+        const uint16_t *g = tmds_pair_table[hdmi_level(rgb888 >> 8)];
+        const uint16_t *b = tmds_pair_table[hdmi_level(rgb888)];
+        cc64[slot * 2] = get_ser_diff_data(r[0], g[0], b[0]);
+        cc64[slot * 2 + 1] = get_ser_diff_data(r[1], g[1], b[1]);
+        return;
+    }
+#endif
+    cc64[slot * 2] = get_ser_diff_data(tmds_encoder(rgb888 >> 16), tmds_encoder(rgb888 >> 8), tmds_encoder(rgb888));
+    cc64[slot * 2 + 1] = cc64[slot * 2] ^ 0x0003ffffffffffffull;
 }
+
+#if !PICO_RP2040
+// The audio was switched on or off: the pairs of the whole palette change their form.
+static void hdmi_rewrite_pairs(void) {
+    uint64_t *cc64 = (uint64_t *)conv_color;
+    if (profi_ds80_active) cc64 = conv_color_std_snapshot_valid ? (uint64_t *)conv_color_std_snapshot : NULL;
+    if (!cc64) return;
+    for (int i = 0; i < 256; i++) {
+        if (i >= BASE_HDMI_CTRL_INX && i != 255 && i != IDX_SCANLINE) continue;
+        if (hdmi_audio_enabled &&
+            ((i >= IDX_DI_DATA2_BASE && i < IDX_DI_DATA2_BASE + 16) ||
+             (i >= IDX_DI_PREAMBLE_VS && i <= IDX_DI_GUARD_TRAIL_VS))) continue;
+        hdmi_write_pair(cc64, i, palette[i]);
+    }
+}
+#endif
 
 void graphics_set_palette(uint8_t i, uint32_t color888) {
     palette[i] = color888 & 0x00ffffff;
@@ -1013,31 +1041,6 @@ void graphics_set_palette(uint8_t i, uint32_t color888) {
     uint64_t* conv_color64 = (uint64_t *)conv_color;
     hdmi_write_pair(conv_color64, i, color888);
 };
-
-#if HDMI_TEST
-// 1 as it is, 2 the character pairs of Murmulator OS, 3 dark screen, 4 both,
-// 5 soft clock pads, 6 soft data pads, 7 all pads soft
-void hdmi_test_variant(int n) {
-    if (!conv_color) return;
-    const bool old_pairs = n == 2 || n == 4, dark = n == 3 || n == 4;
-    uint64_t *cc64 = (uint64_t *)conv_color;
-    for (int i = 0; i < 240; i++) {
-        const uint32_t c = (dark && i == 7) ? 0 : palette[i];
-        if (old_pairs) {
-            cc64[i * 2] = get_ser_diff_data(tmds_encoder(c >> 16), tmds_encoder(c >> 8), tmds_encoder(c));
-            cc64[i * 2 + 1] = cc64[i * 2] ^ 0x0003ffffffffffffull;
-        } else
-            hdmi_write_pair(cc64, i, c);
-    }
-    for (int i = 0; i < 8; i++) {
-        const uint pin = HDMI_BASE_PIN + i;
-        const bool clk = pin >= beginHDMI_PIN_clk && pin < beginHDMI_PIN_clk + 2;
-        const bool soft = n == 7 || n == (clk ? 5 : 6);
-        gpio_set_drive_strength(pin, soft ? GPIO_DRIVE_STRENGTH_8MA : GPIO_DRIVE_STRENGTH_12MA);
-        gpio_set_slew_rate(pin, soft ? GPIO_SLEW_RATE_SLOW : GPIO_SLEW_RATE_FAST);
-    }
-}
-#endif
 
 #define RGB888(r, g, b) ((r<<16) | (g << 8 ) | b )
 
@@ -1744,6 +1747,7 @@ static void __attribute__((noinline)) hdmi_audio_hw_init(void) {
         hdmi_audio_rd = hdmi_audio_wr;  // encoding consumed zeroed ring; rewind
         __dmb();
         hdmi_audio_enabled = true;
+        hdmi_rewrite_pairs();
     }
 }
 
@@ -1804,6 +1808,7 @@ void hdmi_audio_deinit(void) {
         // clear may still read aq_blob; it finishes within one line period
         // (~32 µs) — wait that out with margin before freeing.
         busy_wait_us(200);
+        hdmi_rewrite_pairs();
     }
     free((void *)aq_blob);  // single block, see hdmi_audio_init
     aq_blob = NULL;

@@ -2566,9 +2566,6 @@ extern "C" void hdmi_audio_dbg_stats(uint32_t *q_prod, uint32_t *q_cons, uint32_
 //=======================================================================================
 // MAIN LOOP
 //=======================================================================================
-#if HDMI_TEST
-extern "C" void hdmi_test_variant(int n);
-#endif
 void ESPectrum::loop() {
 
   // Check if we're booting into a pending (unconfirmed) video mode
@@ -2729,19 +2726,6 @@ void ESPectrum::loop() {
     } else
       g_aud_write_us = 0;
 
-#if HDMI_TEST
-    {
-      static const char *const names[7] = {"1: 1.2.37", "2: M-OS CODES", "3: DARK", "4: M-OS CODES + DARK",
-                                           "5: SOFT CLOCK", "6: SOFT DATA", "7: SOFT ALL"};
-      static int test_frames = 0, test_n = 0;
-      if (++test_frames > 200) {   // the ROM has drawn its screen
-        hdmi_test_variant(test_n + 1);
-        OSD::osdCenteredMsg(names[test_n], LEVEL_OK, 8000);
-        test_n = (test_n + 1) % 7;
-        test_frames = 199;
-      }
-    }
-#endif
     // Send audioBuffer to pwmaudio
     audbufcnt = 0;
     audbufcntover = 0;

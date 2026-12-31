@@ -686,13 +686,13 @@ the source commits.
 - `testPins(VGA_BASE_PIN, +1)` in main.cpp, same logic as murm386: 0x1F (and 0 on the Murmulator and
   PICO-PC boards) = VGA, everything else HDMI. `video_driver` in storage.nvs (`vga` / `hdmi`) overrides it.
 - Holding H / V / A in the "Hold R" window saves `video_driver` and restarts, also without a picture.
-- **TMDS pairs must be DC balanced** (`tmds_pair_table.h`, generated: see `tmds_pair.h`, ported from pico-speccy
-  where a capture card confirmed it). f91cf7d6 (1.2.x, 2026-06) had made pairs of 9 or 11 ones: +-640 per line
-  on a plain fill. On a Murmulator 2 (RP2040) a cheap USB 2.0 capture device showed "no signal" with it while
-  the log had HDMI detected, no serializer underrun and a steady 32 us line; M-OS 0.5.2 (balanced pairs) worked
-  there. With 1.2.37 the device shows a clean picture, but for 3 frames out of 22 (0.1 s of 0.73 s), then its
-  own "no signal" bars, for ever. Open: `-DHDMI_TEST=ON` cycles through the remaining differences from M-OS
-  (character pairs, dark screen, pads); the clock, 252 against M-OS's 378 MHz, is tested with `cpu 252` in M-OS.
+- **TMDS pairs of a pixel, two forms** (`hdmi_write_pair`), both with 10 ones. Without audio: the second
+  character = the first with D0-7 inverted, as in 1.2.17 and M-OS, although not a legal character. With HDMI
+  audio: legal pairs from `tmds_pair_table.h` (generated, see `tmds_pair.h`, from pico-speccy).
+  Hw, Murmulator 2 (RP2040, 252 MHz) and a cheap USB 2.0 capture device, one build that switched by itself:
+  the first form is stable on a white and on a dark screen, the legal one is dropped after 0.1 s, again and again;
+  the pairs of f91cf7d6 (after 1.2.17, up to 1.2.36: 9 or 11 ones) gave no picture at all. Monitors take all of them.
+  Why the device rejects legal pairs is not known.
 
 ## Leningrad-1 / Leningrad-2 (`src/Leningrad.*`) — ported from pico-speccy, NOT hw-tested
 
