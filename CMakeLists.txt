@@ -77,7 +77,7 @@ endif()
 
 # -DCPU_MHZ=252 for an RP2040 that does not hold 378 MHz (the ZERO builds always run at 252)
 set(CPU_MHZ 378 CACHE STRING "System clock, MHz: 252 or 378")
-set (PORT_VERSION "1.2.36")
+set (PORT_VERSION "1.2.37")
 string(LENGTH "${PORT_VERSION}" PORT_VERSION_LEN)
 
 # Target board (default: PICO_PC; override with -D flags, e.g. cmake -DMURM2=ON)

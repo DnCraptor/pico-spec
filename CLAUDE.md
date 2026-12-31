@@ -686,9 +686,11 @@ the source commits.
 - `testPins(VGA_BASE_PIN, +1)` in main.cpp, same logic as murm386: 0x1F (and 0 on the Murmulator and
   PICO-PC boards) = VGA, everything else HDMI. `video_driver` in storage.nvs (`vga` / `hdmi`) overrides it.
 - Holding H / V / A in the "Hold R" window saves `video_driver` and restarts, also without a picture.
-- Open: a cheap USB 2.0 HDMI capture device shows "no signal" on a Murmulator 2 (RP2040, 252 MHz), a monitor
-  and M-OS 0.5.2 on the same device work. All logged boots there detected HDMI. The `HANG_LOG` line has
-  `stall` (bit 0 = HDMI serializer ran dry) and `gap` for it.
+- **TMDS pairs must be DC balanced** (`tmds_pair_table.h`, generated: see `tmds_pair.h`, ported from pico-speccy
+  where a capture card confirmed it). f91cf7d6 (1.2.x, 2026-06) had made pairs of 9 or 11 ones: +-640 per line
+  on a plain fill. On a Murmulator 2 (RP2040) a cheap USB 2.0 capture device showed "no signal" with it while
+  the log had HDMI detected, no serializer underrun and a steady 32 us line; M-OS 0.5.2 (balanced pairs) worked
+  there. Whether 1.2.37 cures it is not confirmed yet.
 
 ## Leningrad-1 / Leningrad-2 (`src/Leningrad.*`) — ported from pico-speccy, NOT hw-tested
 

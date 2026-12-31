@@ -1,3 +1,4 @@
+#include "tmds_pair_table.h"
 #include "graphics.h"
 #include <stdio.h>
 #include <string.h>
@@ -969,6 +970,26 @@ void __not_in_flash_func(hdmi_poll_reinit)() {
     if (hdmi_reinit_pending) hdmi_do_reinit();
 }
 
+// One palette slot = one framebuffer pixel = two equal output pixels. Their two TMDS
+// characters are legal and have 10 ones together, so the pair leaves no DC offset. The
+// pairs before had 9 or 11 ones: a plain fill (the white 48K screen) moved the level of
+// all three lanes by 640 in every line, and receivers with little margin lost the signal.
+// The second character may carry the level +-1.
+// The ends of the range have the longest runs of equal bits, so they are clamped:
+// 3-4% of the black and white level, on HDMI only.
+static inline uint8_t hdmi_level(uint32_t v) {
+    v &= 0xff;
+    return v < 0x08 ? 0x08 : v > 0xF6 ? 0xF6 : v;
+}
+
+static void hdmi_write_pair(uint64_t *cc64, uint8_t slot, uint32_t rgb888) {
+    const uint16_t *r = tmds_pair_table[hdmi_level(rgb888 >> 16)];
+    const uint16_t *g = tmds_pair_table[hdmi_level(rgb888 >> 8)];
+    const uint16_t *b = tmds_pair_table[hdmi_level(rgb888)];
+    cc64[slot * 2] = get_ser_diff_data(r[0], g[0], b[0]);
+    cc64[slot * 2 + 1] = get_ser_diff_data(r[1], g[1], b[1]);
+}
+
 void graphics_set_palette(uint8_t i, uint32_t color888) {
     palette[i] = color888 & 0x00ffffff;
 
@@ -990,19 +1011,7 @@ void graphics_set_palette(uint8_t i, uint32_t color888) {
     // updated the live VGA LUT, so there is nothing more to do here.
     if (!conv_color) return;
     uint64_t* conv_color64 = (uint64_t *)conv_color;
-    const uint8_t R = (color888 >> 16) & 0xff;
-    const uint8_t G = (color888 >> 8) & 0xff;
-    const uint8_t B = (color888 >> 0) & 0xff;
-    conv_color64[i * 2] = get_ser_diff_data(tmds_encoder(R), tmds_encoder(G), tmds_encoder(B));
-    // Second pixel of the pair: the opposite-disparity variant of the SAME
-    // byte — flip TMDS data bits D0-7 AND the inversion flag D9 (keep D8).
-    // The old mask (0x0003ffffffffffff) flipped only D0-7, producing
-    // characters outside the legal TMDS code set: DVI sinks decode them
-    // anyway (±1 LSB color error), but strict HDMI-mode receivers classify
-    // every character and reject the video period — black screen with
-    // working Data Island audio. Serialized layout: symbol bit b occupies
-    // bits [6b+2(b>=5) .. +5], so D0-7 = bits 0..49, D9 = bits 56..61.
-    conv_color64[i * 2 + 1] = conv_color64[i * 2] ^ 0x3F03FFFFFFFFFFFFull;
+    hdmi_write_pair(conv_color64, i, color888);
 };
 
 #define RGB888(r, g, b) ((r<<16) | (g << 8 ) | b )
@@ -1096,6 +1105,10 @@ void hdmi_set_profi_ds80_mode(bool active,
                 // pair_lut guarantees slot is never in sync/border range
                 if (!written[slot]) {
                     written[slot] = true;
+                    if (ink == paper) {
+                        hdmi_write_pair(cc64, slot, palette16_rgb888[ink]);
+                        continue;
+                    }
                     cc64[slot * 2 + 0] = tmds16[ink];
                     // Per-channel complement: flip data bits 0-7 when same-sign disparity.
                     uint R_p = R_raw[paper] ^ ((disp_R[ink] * disp_R[paper] >= 0) ? 0xFF : 0);
@@ -1105,10 +1118,8 @@ void hdmi_set_profi_ds80_mode(bool active,
                 }
             }
         }
-        // Slot 255: border fill byte — must be (black, black).
-        // Black: all channels disp=-8 (same-sign self) → complement all channels.
-        cc64[255 * 2 + 0] = tmds16[0];
-        cc64[255 * 2 + 1] = get_ser_diff_data(R_raw[0]^0xFF, G_raw[0]^0xFF, B_raw[0]^0xFF);
+        // Slot 255: border fill byte, black
+        hdmi_write_pair(cc64, 255, palette16_rgb888[0]);
 
         __dmb(); // ensure all conv_color writes are visible to core1 before flag is set
         profi_ds80_active = true;

@@ -2,6 +2,10 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.37 - 2026-12-31
+
+- HDMI: plain areas of the picture no longer shift the signal level (every line of the white 48K screen did). Meant for capture devices that show "no signal" and monitors with streaks over white; ported from pico-speccy. The darkest and brightest levels move by 3-4% on HDMI
+
 ## 1.2.36 - 2026-12-30
 
 - VGA / HDMI: hold H (HDMI), V (VGA) or A (autodetection) while the "Hold R" message is up, also without a picture. The choice is saved to the SD card and the board restarts
