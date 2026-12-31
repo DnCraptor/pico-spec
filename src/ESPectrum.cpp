@@ -962,10 +962,12 @@ void ESPectrum::setup() {
     ram_pages += 4;
     ram_pages += 2;
 #else
-    // RP2040: page 0 not supported without virtual memory; pages 1-3 essential.
+    // RP2040: only the 48K machines are offered here (MENU_ARCHS_NO_SD). They use pages 5, 2
+    // and 0, the Quorum 64 also page 1 (shadow RAM). Page 3 has no buffer: page 0 took it,
+    // without one #C000-#FFFF did not exist and a 48K had 32 KB.
     MemESP::ram[1].assign_ram(new unsigned char[MEM_PG_SZ], 1, false);
     MemESP::ram[2].assign_ram(new unsigned char[MEM_PG_SZ], 2, false);
-    MemESP::ram[3].assign_ram(new unsigned char[MEM_PG_SZ], 3, false);
+    MemESP::ram[0].assign_ram(new unsigned char[MEM_PG_SZ], 0, false);
     ram_pages += 3;
     // Pages 4,6 only if enough heap remains for framebuffer (MEM_REMAIN).
     // No ext_ram and 16col mode is disabled on RP2040, so if heap is too
@@ -994,7 +996,9 @@ void ESPectrum::setup() {
   // clears the screen.  F11 keeps the RAM contents, as on hardware.
   // PSRAM_SPI/SWAP pages are skipped (extended pages, not used by 48K; butter is
   // already cleared at boot).  Runs once at cold setup, before romset/snapshot load.
-  for (size_t i = 0; i < MEM_PG_CNT; ++i) {
+  // Without PSRAM and a card ram[] has 8 entries only.
+  const size_t fill_pages = MemESP::extPages ? MEM_PG_CNT : 8;
+  for (size_t i = 0; i < fill_pages; ++i) {
     if (MemESP::ram[i].memType() == mem_type_t::POINTER) {
       uint8_t *p = MemESP::ram[i].direct();
       if (p && p >= (uint8_t *)0x11000000) powerOnDramFill(p, i);

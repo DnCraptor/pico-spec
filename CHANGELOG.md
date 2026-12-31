@@ -2,6 +2,11 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.42 - 2026-12-31
+
+- 48K machines on an RP2040 without a card and PSRAM have all 48 KB: there was no memory behind #C000-#FFFF
+- Start without a card and PSRAM: the fill of the ZX pages read past the end of the page table
+
 ## 1.2.41 - 2026-12-31
 
 - Without a card on an RP2040 a change of the machine, or of any other setting saved from a submenu, froze the emulator: the settings were also written to a copy in RAM, which nobody read, and the memory ran out. The copy is gone on all boards

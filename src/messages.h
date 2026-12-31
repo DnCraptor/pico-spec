@@ -1449,8 +1449,8 @@ static const char *MENU_ISSUE2[2] = { "48K Issue 2\n", "48K Issue 2\n"};
 static const char *MENU_ARCH[2] = { MENU_ARCH_EN MENU_ARCHS, MENU_ARCH_ES MENU_ARCHS };
 
 #if PICO_RP2040
-// RP2040 without SD/PSRAM/butter has no backing for ram[0], ram[4], ram[6] —
-// 48K boots by luck (writes to 0xC000-0xFFFF silently drop, reads from bootrom).
+// RP2040 without SD/PSRAM/butter has no buffers for ram[3], ram[4], ram[6]:
+// enough for the 48K machines (pages 5, 2, 0; page 1 = shadow RAM of the Quorum 64).
 // 128K/Pentagon do real paging → NULL deref → Z80 loops on junk → hang.
 #define MENU_ARCHS_NO_SD \
     "Spectrum 48K\t>\n"\
