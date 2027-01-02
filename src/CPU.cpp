@@ -51,6 +51,7 @@ visit https://zxespectrum.speccy.org/contacto
 #endif
 #if !PICO_RP2040
 #include "DivMMC.h"
+#include "ZxDisk.h"
 #endif
 
 // Place hot CPU functions in SRAM instead of XIP flash
@@ -406,13 +407,28 @@ IRAM_ATTR void CPU::FlushOnHalt() {
 
 // Z80Ops
 
+#if !PICO_RP2040
+// The Opus Discovery's WD1770 and 6821 are memory at 0x2800-0x3FFF while it is paged.
+static inline uint8_t cpuRead(uint16_t a) {
+    if (__builtin_expect(g_opus_io != 0, 0) && (uint16_t)(a - 0x2800) < 0x1800) return Opus::memRead(a);
+    return MemESP::readbyte(a);
+}
+static inline void cpuWrite(uint16_t a, uint8_t v) {
+    if (__builtin_expect(g_opus_io != 0, 0) && (uint16_t)(a - 0x2800) < 0x1800) Opus::memWrite(a, v);
+    else MemESP::writebyte(a, v);
+}
+#else
+#define cpuRead  MemESP::readbyte
+#define cpuWrite MemESP::writebyte
+#endif
+
 // Read byte from RAM
 IRAM_ATTR uint8_t Z80Ops::peek8(uint16_t address) {
     // Leningrad-2 /WAIT on a RAM read (Leningrad.h).
     if (__builtin_expect(g_len_rd != 0, 0) && (address & 0xC000) && (CPU::tstates & 1) == (uint32_t)(g_len_rd - 1))
         VIDEO::Draw(1, false);
     VIDEO::Draw(3, MemESP::ramContended[address >> 14]);
-    return MemESP::readbyte(address);
+    return cpuRead(address);
 }
 
 // Fetch opcode from RAM (NON +2A/3 version)
@@ -519,7 +535,7 @@ IRAM_ATTR uint8_t Z80Ops::fetchOpcode() {
 // Write byte to RAM
 IRAM_ATTR void Z80Ops::poke8(uint16_t address, uint8_t value) {
     VIDEO::Draw(3, MemESP::ramContended[address >> 14]);
-    MemESP::writebyte(address, value);
+    cpuWrite(address, value);
 }
 
 // Read word from RAM
@@ -535,7 +551,7 @@ IRAM_ATTR uint16_t Z80Ops::peek16(uint16_t address) {
             VIDEO::Draw(3, true);
         } else
             VIDEO::Draw(6, false);
-        return ((MemESP::readbyte(address + 1) << 8) | MemESP::readbyte(address));
+        return ((cpuRead(address + 1) << 8) | cpuRead(address));
 
     } else {
 
@@ -559,8 +575,8 @@ IRAM_ATTR void Z80Ops::poke16(uint16_t address, RegisterPair word) {
             VIDEO::Draw(3, true);
         } else
             VIDEO::Draw(6, false);
-        MemESP::writebyte(address, word.byte8.lo);
-        MemESP::writebyte(address + 1, word.byte8.hi);
+        cpuWrite(address, word.byte8.lo);
+        cpuWrite(address + 1, word.byte8.hi);
 
     } else {
         // Order matters, first write lsb, then write msb, don't "optimize"

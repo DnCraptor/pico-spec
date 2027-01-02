@@ -51,6 +51,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "messages.h"
 #include "Config.h"
 #include "Multiface.h"
+#include "ZxDisk.h"
 #include "Debug.h"
 #include "Snapshot.h"
 #include "MemESP.h"
@@ -1626,6 +1627,10 @@ static bool persistSave(uint8_t slotnumber, uint8_t opt2, bool quicksave = false
         OSD::osdCenteredMsg("Leave the Multiface menu first", LEVEL_WARN, 2000);
         return false;
     }
+    if (ZxDisk::paged()) {       // the same: its ROM runs now
+        OSD::osdCenteredMsg("The disk interface is at work", LEVEL_WARN, 2000);
+        return false;
+    }
 #endif
     FILINFO stat_buf;
     char persistfname[sizeof(DISK_PSNA_FILE) + 7];
@@ -1784,6 +1789,151 @@ void OSD::bootTrdos() {
     }
 }
 
+#if !PICO_RP2040
+bool OSD::zxDiskLaunch(const string& path) {
+    const uint8_t was = Config::zxdisk;
+    if (ZxDisk::launch(path)) {
+        if (Config::zxdisk == was) Config::save();      // a disk change, the machine runs on
+        else osdCenteredMsg(string(ZxDisk::name(ZxDisk::live)) + " on", LEVEL_INFO, 1500);
+        return true;
+    }
+    osdCenteredMsg(Multiface::machineOk() ? "Not an image for this interface"
+                                          : "48K and 128K only", LEVEL_WARN, 2000);
+    return false;
+}
+
+// Storage > Plus D / Opus / Microdrive.
+bool OSD::zxDiskMenu() {
+    menu_saverect = true;
+    menu_curopt = 1;
+    while (1) {
+        menu_level = 2;
+        const uint8_t n = ZxDisk::drives();
+        string m = "Disk interface\n";
+        string on = ZxDisk::name(Config::zxdisk);
+        on.resize(14, ' ');                     // as wide as a slot row gets: the box never moves
+        m += "Interface\t" + on + "\n";
+        for (uint8_t i = 0; i < n; i++)
+            m += formatSlotRow("Drive " + to_string(i + 1), ZxDisk::fname(i), ZxDisk::wp(i), true) + "\n";
+        if (n) m += "New image\t>\n";
+        const uint8_t opt = menuRun(m);
+        if (opt == 0) return false;
+        menu_saverect = true;
+        if (opt == 1) {
+            menu_level = 3;
+            menu_curopt = Config::zxdisk + 1;
+            while (1) {
+                string s = "Interface\n";
+                for (uint8_t k = 0; k < ZxDisk::KINDS; k++)
+                    s += string(k == Config::zxdisk ? "[*] " : "[ ] ") + ZxDisk::name(k) + "\n";
+                const uint8_t sub = menuRun(s);
+                if (sub == 0) break;
+                menu_curopt = sub;
+                menu_saverect = false;
+                const uint8_t k = sub - 1, was = Config::zxdisk;
+                if (k == was) continue;
+                if (k && !Multiface::machineOk()) {
+                    osdCenteredMsg("48K and 128K only", LEVEL_WARN, 2000);
+                    continue;
+                }
+                if (k && Config::esxdos) {
+                    Config::esxdos = 0;
+                    DivMMC::init();
+                    osdCenteredMsg("esxDOS disabled", LEVEL_WARN, 2000);
+                }
+                if (k && Config::mb02) {
+                    Config::mb02 = 0;
+                    MB02::init();
+                    osdCenteredMsg("MB-02+ disabled", LEVEL_WARN, 2000);
+                }
+                Config::zxdisk = k;
+                if (!ZxDisk::init() && k) {
+                    Config::zxdisk = was;
+                    ZxDisk::init();
+                    osdCenteredMsg("Not enough memory", LEVEL_ERROR, 2000);
+                    continue;
+                }
+                Config::save();
+                ESPectrum::reset();
+                return true;
+            }
+        } else if (opt <= n + 1) {
+            const uint8_t d = opt - 2;
+            menu_curopt = 1;
+            while (1) {
+                menu_level = 3;
+                string s = "Drive " + to_string(d + 1) + "\n";
+                s += MENU_MB02_INSERT[Config::lang];
+                s += MENU_MB02_EJECT[Config::lang];
+                s += string(MENU_MB02_WP[Config::lang]) + "\t" + (ZxDisk::wp(d) ? "[*]" : "[ ]") + "\n";
+                const uint8_t o = menuRun(s);
+                if (o == 0) break;
+                if (o == 3) {
+                    ZxDisk::toggleWP(d);
+                    Config::save();
+                    menu_curopt = 3;
+                    menu_saverect = false;
+                    continue;
+                }
+                if (o == 1) {
+                    menu_saverect = true;
+                    const string f = fileDialog(FileUtils::DSK_Path, ZxDisk::name(ZxDisk::live), DISK_DSKFILE, 26, 15);
+                    if (!f.empty()) {
+                        string fname = FileUtils::DSK_Path + f.substr(1);
+                        if (FileUtils::getLCaseExt(fname) == "zip") {
+                            fname = ZipExtract::extract(fname, DISK_DSKFILE);
+                            if (fname.empty()) osdCenteredMsg(OSD_ZIP_ERR[Config::lang], LEVEL_WARN);
+                            if (fname == "\x1b") fname.clear();
+                        }
+                        if (!fname.empty() && !ZxDisk::mount(d, fname))
+                            osdCenteredMsg("Not an image for this interface", LEVEL_WARN, 2000);
+                    }
+                } else ZxDisk::eject(d);
+                Config::save();
+                VIDEO::SaveRect.restore_last();
+                break;
+            }
+        } else {
+            // A blank disk (the interface's own FORMAT lays it out) or a formatted cartridge.
+            menu_level = 3;
+            menu_curopt = 1;
+            while (1) {
+                if (menuRun("New image\n" + FileUtils::DSK_Path.substr(0, 24) + "\n") == 0) break;
+                string name = inlineTextEdit(OSD::x + OSD_FONT_W, OSD::y + 1 + OSD_FONT_H, 18, "new");
+                menu_saverect = false;
+                if (name == "\x1B") continue;
+                while (!name.empty() && name.back()  == ' ') name.pop_back();
+                while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+                if (name.empty()) continue;
+                const string label = name;
+                if (ZxDisk::kindForExt(FileUtils::getLCaseExt(name)) != ZxDisk::live) name += ZxDisk::ext(ZxDisk::live);
+                const string path = FileUtils::DSK_Path + name;
+                FILINFO fno;
+                if (f_stat(path.c_str(), &fno) == FR_OK) {
+                    osdCenteredMsg("File already exists", LEVEL_WARN, 2000);
+                    continue;
+                }
+                if (!ZxDisk::createBlank(path, label.c_str())) {
+                    osdCenteredMsg("Create failed", LEVEL_WARN, 2000);
+                    continue;
+                }
+                uint8_t d = 0;                  // the first empty drive
+                while (d < n && !ZxDisk::fname(d).empty()) d++;
+                if (d < n && ZxDisk::mount(d, path)) {
+                    Config::save();
+                    osdCenteredMsg(string(ZxDisk::live == ZxDisk::IF1 ? "Formatted" : "Blank, FORMAT it")
+                                   + ", in drive " + to_string(d + 1), LEVEL_INFO, 2500);
+                } else osdCenteredMsg("Created, no free drive", LEVEL_INFO, 2500);
+                VIDEO::SaveRect.restore_last();
+                break;
+            }
+        }
+        menu_saverect = false;
+        menu_curopt = opt;
+    }
+}
+#endif
+
 // OSD Main Loop
 void OSD::nmiAction() {
 #if !PICO_RP2040
@@ -1791,6 +1941,17 @@ void OSD::nmiAction() {
         // DivMMC NMI: automap at 0x0066 handled by preOpcFetch/postOpcFetch
         Z80::triggerNMI();
     } else if (Multiface::enabled) {
+        if (ZxDisk::live == ZxDisk::PLUSD && !Multiface::busy()) {      // two buttons
+            menu_level = 0;
+            menu_curopt = 1;
+            menu_saverect = true;
+            const string m = string(MENU_NMI_TITLE[Config::lang]) + "Multiface 128\nPlus D snapshot\n";
+            const uint8_t cols = 20;
+            const uint8_t opt = simpleMenuRun(m, scrAlignCenterX(cols * OSD_FONT_W + 2),
+                scrAlignCenterY(rowCount(m) * OSD_FONT_H + 2), rowCount(m), cols);
+            if (opt == 2) Z80::triggerNMI();
+            if (opt != 1) return;
+        }
         Multiface::request();       // its red button; does nothing while its menu is up
     } else
 #endif
@@ -2226,6 +2387,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                         rvmWD1793InsertDisk(&ESPectrum::fdd, 0, fname);
                     }
 #if !PICO_RP2040
+                    else if (FileUtils::ifaceForExt(ext) == IFACE_ZXD) { zxDiskLaunch(fname); return; }
                     else if (ext == "mbd") {
                         printf("Insert MB-02 disk %s\n",fname.c_str());
                         if (MB02::enabled) {
@@ -2528,6 +2690,19 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                     Config::save();
                 }
 #if !PICO_RP2040
+                else if (FileUtils::ifaceForExt(ext) == IFACE_ZXD) {
+                    // Plus D / Opus disk, Microdrive cartridge — Enter: drive 1, the interface
+                    // comes on with a reset if it was off; F5: the slot popup.
+                    if (!fromZip) FileUtils::DSK_Path = FileUtils::ALL_Path;
+                    if (forcePopup && ZxDisk::live == ZxDisk::kindForExt(ext)) {
+                        diskSlotDialog(IFACE_ZXD, 0, fname);
+                        forcePopup = false;
+                        goto f5_retry;
+                    }
+                    forcePopup = false;
+                    if (!zxDiskLaunch(fname)) goto f5_retry;
+                    return;
+                }
                 else if (ext == "mbd") {
                     // MB-02+ disk — Enter mounts into Drive 1, F5 opens the popup.
                     if (MB02::enabled) {
@@ -2649,7 +2824,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                 uint8_t mode = VIDEO::OSD & 0x03;
                 bool hasFdd = ((Z80Ops::isPentagon || Z80Ops::isProfi) || (Z80Ops::is128 && Z80Ops::isByte)
 #if !PICO_RP2040
-                                || ((Z80Ops::is48 || Z80Ops::is128) && MB02::enabled))
+                                || ((Z80Ops::is48 || Z80Ops::is128) && MB02::enabled) || ZxDisk::live != ZxDisk::OFF)
                         && Tape::tapeStatus != TAPE_LOADING
                     && !DivMMC::enabled
 #else
@@ -3396,6 +3571,12 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                                 Multiface::init();   // gives page 0 back before DivMMC takes it
                                                 OSD::osdCenteredMsg("Multiface 128 disabled", LEVEL_WARN, 2000);
                                             }
+                                            if (newval && Config::zxdisk) {
+                                                const string was = ZxDisk::name(Config::zxdisk);
+                                                Config::zxdisk = 0;
+                                                ZxDisk::init();
+                                                OSD::osdCenteredMsg(was + " disabled", LEVEL_WARN, 2000);
+                                            }
                                             if (newval && Config::zcontroller) {
                                                 Config::zcontroller = false;
                                                 DivMMC::zc_shutdown();
@@ -3544,6 +3725,12 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                     Config::multiface = 0;
                                     Multiface::init();      // gives page 0 back before MB-02+ takes it
                                     OSD::osdCenteredMsg("Multiface 128 disabled", LEVEL_WARN, 2000);
+                                }
+                                if (Config::mb02 && Config::zxdisk) {
+                                    const string was = ZxDisk::name(Config::zxdisk);
+                                    Config::zxdisk = 0;
+                                    ZxDisk::init();
+                                    OSD::osdCenteredMsg(was + " disabled", LEVEL_WARN, 2000);
                                 }
                                 MB02::init();
                                 if (Config::mb02 && !MB02::enabled) {
@@ -3823,6 +4010,11 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                         }
                     }
 #if !PICO_RP2040
+                    else if (FileUtils::fsMount && stor_num == 9) { // Plus D / Opus / Interface 1
+                        if (zxDiskMenu()) return;
+                        menu_curopt = 9;
+                        menu_level = 1;
+                    }
                     else if (FileUtils::fsMount && stor_num == 8) { // Multiface 128
                         menu_saverect = true;
                         menu_curopt = Config::multiface ? 1 : 2;
@@ -7132,7 +7324,7 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                         return;
                     } else if (opt2 == 6) {
 #if !PICO_RP2040
-                        if (Multiface::enabled) { Multiface::request(); return; }
+                        if (Multiface::enabled) { nmiAction(); return; }
 #endif
                         Z80::triggerNMI();
                         return;
@@ -7795,15 +7987,23 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                 VIDEO::vga.setTextColor(zxColor(0, 0), zxColor(7, 0));
                 VIDEO::vga.setCursor(kbd_x + 4, kbd_y - 10);
                 VIDEO::vga.print(Config::lang ? "Teclado ZX" : "ZX Keyboard");
-                // Draw bitmap: packed 4 bits/pixel, palette index 1..7 (0 = skip).
+                // Draw bitmap (format: tools/kbd_img_pack.py), palette index 1..7 (0 = skip).
                 // Black (idx 0) and transparent pixels are not drawn — the area is
                 // already filled with paper black above, so the result is identical.
+                uint8_t above[KBD_IMG_W] = {};
+                const uint8_t* src = kbd_img;
+                uint8_t tok = 0, left = 0;
                 for (int y = 0; y < kbd_h; y++) {
                     for (int x = 0; x < kbd_w; x++) {
-                        int i = x + y * kbd_w;
-                        uint8_t idx = (kbd_img[i >> 1] >> ((i & 1) << 2)) & 0x0F;
+                        if (!left) {
+                            tok = *src++;
+                            left = (tok & 0x80) ? (tok & 0x7F) + 1 : (tok >> 3) + 1;
+                        }
+                        left--;
+                        if (!(tok & 0x80)) above[x] = tok & 7;
+                        const uint8_t idx = above[x];
                         if (!idx) continue;
-                        VIDEO::vga.dotFast(kbd_x + x, kbd_y + y, zxColor(idx & 7, (idx >> 3) & 1));
+                        VIDEO::vga.dotFast(kbd_x + x, kbd_y + y, zxColor(idx, 0));
                     }
                 }
                 // The Enter used to pick this menu item may still be held — wait for the

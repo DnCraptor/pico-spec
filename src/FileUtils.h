@@ -71,6 +71,7 @@ enum DiskIface {
     IFACE_BETA = 1,  // TR-DOS: .trd .scl .fdi .udi — Drive A..D
     IFACE_MB02 = 2,  // MB-02+: .mbd — Drive 1..4
     IFACE_ESX  = 3,  // esxDOS: .mmc .hdf — hd0..hd1
+    IFACE_ZXD  = 4,  // ZxDisk: .mgt .opd .opu (drives 1-2), .mdr (Microdrives 1-8)
 };
 
 class FileUtils

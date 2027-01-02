@@ -56,7 +56,8 @@ Best performance for case Pimoroni "Pico Plus 2" is used.
 - General Sound (GS) emulation: dedicated Z80 with selectable clock (12/13/14/20/24 MHz) on core1 with 2 MB sample RAM, ring-buffered DAC, host→GS FIFO for no-handshake loaders. Auto-enabled on RP2350 boards with butter PSRAM.
 - MIDI support: external UART output (AY bit-bang, ShamaZX), a built-in procedural software synthesizer, and a **GM.DLS wavetable synth** that plays a real General MIDI sound bank loaded from SD (RP2350 only).
 - Beeper & Mic emulation (Cobra’s Arc).
-- Multiface 128 (ROM 87.2) for 48K and 128K: Storage → Multiface 128; ALT+F10 is its red button (RP2350 only).
+- Multiface 128 (ROM 87.2) for 48K and 128K: Storage → Multiface 128; ALT+F10 is its red button (RP2350 only). Its "tape" save goes to `/saved.tap` on the card.
+- MGT Plus D (G+DOS ROM, .mgt), Opus Discovery (ROM 2.22, .opd / .opu) and ZX Interface 1 with eight Microdrives (.mdr) for 48K and 128K: Storage → Plus D / Opus / Microdrive, or Enter on an image in the F5 browser. One at a time, not together with esxDOS and MB-02+; TR-DOS is not entered while one is on. A Plus D disk needs the G+DOS system file (`+SYS`) for `RUN` to start it. The Multiface saves to all three (RP2350 only).
 - Dual keyboard support: you can connect two devices: first using PS/2 protocol and second using USB at the same time.
 - PS/2 Joystick emulation (Cursor, Sinclair, Kempston and Fuller).
 - Two real joysticks support (Up to 8 button joysticks).
@@ -137,7 +138,7 @@ You can flash the binaries directly to the board: [Releases](https://github.com/
 
 ## Builds
 
-File name: `<board><chip>-spec-<video>[-PCM5122]-<version>.uf2`, for example `m2p2-spec-VGA-HDMI-1.2.43.uf2`.
+File name: `<board><chip>-spec-<video>[-PCM5122]-<version>.uf2`, for example `m2p2-spec-VGA-HDMI-1.2.44.uf2`.
 
 | Prefix | Board | Chip | Video |
 |---|---|---|---|
@@ -187,7 +188,7 @@ Default hotkey bindings (all hotkeys except F1 and ALT+F1 are reconfigurable via
 - ALT+F6 Disk menu
 - ALT+F8 Toggle LED indicators
 - ALT+F9 Input poke
-- ALT+F10 NMI (the button of a Multiface 128 if it is on; Pentagon: modal menu with NMI / Magic Button options)
+- ALT+F10 NMI (the button of a Multiface 128 if it is on; with a Plus D too it asks which one; Pentagon: modal menu with NMI / Magic Button options)
 - ALT+F11 Reset to... (modal menu: Service/Gluk/Service ROM, TR-DOS, 128K, 48K — depends on machine; Profi has its own Service ROM / TR-DOS / 128K / 48K set)
 - ALT+F12 USB Boot / Update Firmware
 - ALT+PageUp Switch Gigascreen mode (Off → On → Auto cycle)

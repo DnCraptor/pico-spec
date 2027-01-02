@@ -12,6 +12,7 @@
 #include "Debug.h"
 #include "MemESP.h"
 #include "Quorum.h"
+#include "ZxDisk.h"
 #include "Z80_JLS/z80.h"
 #include "roms/mf128.h"
 
@@ -24,13 +25,15 @@ bool active  = false;
 static uint8_t* s_ram = nullptr;     // 8K, heap or butter PSRAM
 static bool s_hidden  = true;        // ports dead until the button
 static bool s_pending = false;       // button latch, until a write to #BF / #3F
-static bool s_ackDue  = false;       // the NMI of that press is not taken yet
+static bool s_ackDue  = false;       // the NMI of that press is not taken yet: an Opus DRQ
+                                     // NMI (Opus::nmiTick) must not page the Multiface in
 
 static void sync() { active = enabled && (paged || !s_hidden); }
 
 static void pageIn() {
     if (!enabled) return;
     paged = true;
+    g_opus_io = 0;                       // the Opus I/O window is under ours
     MemESP::page0_lo = const_cast<uint8_t*>(gb_rom_mf128);
     MemESP::page0_hi = s_ram;
     MemESP::divmmc_lo_dirty = nullptr;   // a flash pointer without it: writes are dropped
@@ -45,6 +48,7 @@ static void pageOut() {
     if (!paged) return;
     paged = false;
     MemESP::divmmc_mapped = false;
+    ZxDisk::remap();                     // what was under the window
     sync();
 }
 

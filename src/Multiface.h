@@ -10,7 +10,7 @@
 //     request; a write to #3F also hides the interface until the next button press.
 //   - TR-DOS stays away while it is paged (Z80::check_trdos).
 // The window is MemESP's page-0 window (page0_lo/hi), so the interfaces that own it
-// all the time (esxDOS, MB-02+) exclude the Multiface. 48K, 128K, grey +2; the +2A/+3 took
+// all the time (esxDOS, MB-02+) exclude the Multiface; it lies over the ZxDisk ones. 48K, 128K, grey +2; the +2A/+3 took
 // another model (Multiface 3). RP2350 only: the RP2040 has neither the window nor 8 KB.
 #pragma once
 

@@ -2,6 +2,12 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.44 - 2027-01-02
+
+- MGT Plus D, Opus Discovery and ZX Interface 1 with eight Microdrives for the 48K and 128K machines (RP2350): Storage > Plus D / Opus / Microdrive, images .mgt, .opd / .opu and .mdr. One of them at a time, not together with esxDOS or MB-02+. Enter on such an image in the F5 browser puts it into drive 1 and switches the interface on
+- The Multiface 128 works over them and saves to their disks and cartridges. With the Plus D on, the NMI hotkey asks which of the two buttons is meant
+- The picture of the ZX Keyboard help takes 14 KB less flash
+
 ## 1.2.43 - 2027-01-02 (release)
 
 - Multiface 128 for the 48K and 128K machines (RP2350): Storage > Multiface 128, its red button is the NMI hotkey (Alt+F10). Not together with esxDOS or MB-02+

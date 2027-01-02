@@ -483,7 +483,7 @@ inline void MemESP::writebyte(uint16_t addr, uint8_t data)
             }
         } else {
             // 0x2000-0x3FFF: always RAM bank, writable
-            if (page0_hi >= (uint8_t*)0x11000000 && !mb02_write_gate) return;
+            if (!mb02_write_gate) return;   // MB-02 write protect; the Interface 1 has its ROM here
             page0_hi[addr & 0x1FFF] = data;
             if (divmmc_hi_dirty) *divmmc_hi_dirty = true;
             else if (mb02_page_dirty) *mb02_page_dirty = true; // pool frame → mark for write-back

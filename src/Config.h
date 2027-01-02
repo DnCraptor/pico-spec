@@ -248,6 +248,9 @@ public:
     static uint8_t multiface; // 0=OFF 1=ON: Multiface 128 (48K/128K; the NMI hotkey is its button)
     static uint8_t mb02;     // 0=OFF 1=ON (MB-02+ disk interface, mutually exclusive with TR-DOS/DivMMC)
     static bool mb02WP[4];   // MB-02+ per-slot write protect
+    static uint8_t zxdisk;        // ZxDisk::Kind: Plus D / Opus / Interface 1 (48K/128K)
+    static string zxdFile[12];    // their disks and cartridges (ZxDisk.cpp s_first); survive the interface being off
+    static bool   zxdWP[4];       // write protect of the disk drives; a cartridge has its own flag
     static string mb02DiskFile[4]; // remembered MB-02+ disk paths; survive the interface being disabled
     static uint8_t mb02SoundLed;// MB-02+ disk sound & LED: 0=Off, 1=Led, 2=Sound, 3=Sound+Led
     static bool zcontroller; // Z-Controller SD on ports 0x77/0x57 (mutually exclusive with esxDOS/MB-02+)

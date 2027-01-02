@@ -53,6 +53,7 @@ using namespace std;
 #include "wd1793.h"
 #if !PICO_RP2040
 #include "MB02.h"
+#include "ZxDisk.h"
 #include "DivMMC.h"
 #endif
 
@@ -603,6 +604,7 @@ namespace {
             case IFACE_BETA: return 4;
 #if !PICO_RP2040
             case IFACE_MB02: return 4;
+            case IFACE_ZXD:  return ZxDisk::drives();
             case IFACE_ESX:
                 // Slots visible in popup depend on the active esxDOS interface.
                 if (Config::esxdos == 1) return 1; // DivMMC: hd0
@@ -616,7 +618,7 @@ namespace {
     inline string slotLabel(DiskIface iface, uint8_t idx) {
         if (iface == IFACE_BETA) return string("Drive ") + (char)('A' + idx);
 #if !PICO_RP2040
-        if (iface == IFACE_MB02) {
+        if (iface == IFACE_MB02 || iface == IFACE_ZXD) {
             char b[12]; snprintf(b, sizeof(b), "Drive %u", (unsigned)(idx + 1));
             return string(b);
         }
@@ -636,6 +638,7 @@ namespace {
             return ESPectrum::mb02_fdd.disk[idx] ? ESPectrum::mb02_fdd.disk[idx]->fname : "";
         }
         if (iface == IFACE_ESX) return Config::esxdos_hdf_image[idx];
+        if (iface == IFACE_ZXD) return ZxDisk::fname(idx);
 #endif
         return "";
     }
@@ -643,6 +646,7 @@ namespace {
         if (iface == IFACE_BETA) return Config::driveWP[idx];
 #if !PICO_RP2040
         if (iface == IFACE_MB02) return Config::mb02WP[idx];
+        if (iface == IFACE_ZXD) return ZxDisk::wp(idx);
 #endif
         return false;
     }
@@ -659,6 +663,7 @@ namespace {
             if (ESPectrum::mb02_fdd.disk[idx])
                 ESPectrum::mb02_fdd.disk[idx]->writeprotect = Config::mb02WP[idx];
         }
+        else if (iface == IFACE_ZXD) ZxDisk::toggleWP(idx);
 #endif
     }
     // Eject the disk/image currently mounted in `idx`. No-op for empty slots.
@@ -677,6 +682,7 @@ namespace {
             Config::esxdos_hdf_image[idx].clear();
             DivMMC::init();
         }
+        else if (iface == IFACE_ZXD) ZxDisk::eject(idx);
 #endif
     }
     // Mount `fname` into `idx`; seed WP from the per-slot Config flag.
@@ -703,6 +709,8 @@ namespace {
             Config::esxdos_hdf_image[idx] = fname;
             DivMMC::init();
         }
+        else if (iface == IFACE_ZXD && !ZxDisk::mount(idx, fname))
+            OSD::osdCenteredMsg("Not an image for this interface", LEVEL_WARN, 2000);
 #endif
     }
 }

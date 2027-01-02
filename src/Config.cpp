@@ -6,6 +6,7 @@
 #include "ESPectrum.h"
 #if !PICO_RP2040
 #include "MB02.h"
+#include "ZxDisk.h"
 #endif
 #include "fabutils.h"
 #include "messages.h"
@@ -129,6 +130,9 @@ uint8_t  Config::esxdos = 0;
 string   Config::esxdos_hdf_image[2] = {"", ""};
 uint8_t  Config::mb02 = 0;
 uint8_t  Config::multiface = 0;
+uint8_t  Config::zxdisk = 0;
+string   Config::zxdFile[ZxDisk::SLOTS];
+bool     Config::zxdWP[ZxDisk::WP_SLOTS] = { false, false, false, false };
 bool     Config::mb02WP[4] = { true, true, true, true };
 string   Config::mb02DiskFile[4] = { "", "", "", "" };
 uint8_t  Config::mb02SoundLed = 0; // 0=Off, 1=Led, 2=Sound, 3=Sound+Led
@@ -577,6 +581,9 @@ void Config::loadDiskMounts() {
         }
     }
     fclose2(handle);
+#if !PICO_RP2040
+    ZxDisk::mountAll();
+#endif
 }
 
 #if !PICO_RP2040
@@ -954,6 +961,15 @@ void Config::load() {
         }
         nvs_get_u8("mb02", mb02, sts);
         nvs_get_u8("multiface", multiface, sts);
+        nvs_get_u8("zxdisk", zxdisk, sts);
+        for (int i = 0; i < ZxDisk::SLOTS; i++) {
+            char k[16]; snprintf(k, sizeof(k), "zxd%d.file", i);
+            nvs_get_str(k, zxdFile[i], sts);
+        }
+        for (int i = 0; i < ZxDisk::WP_SLOTS; i++) {
+            char k[16]; snprintf(k, sizeof(k), "zxd%d.wp", i);
+            nvs_get_b(k, zxdWP[i], sts);
+        }
         for (int i = 0; i < 4; i++) {
             char k[16]; snprintf(k, sizeof(k), "mb02d%d.wp", i);
             nvs_get_b(k, mb02WP[i], sts);
@@ -1304,6 +1320,16 @@ void Config::save(const char* path) {
     }
     nvs_set_u8(buf,"mb02", mb02);
     nvs_set_u8(buf,"multiface", multiface);
+    nvs_set_u8(buf,"zxdisk", zxdisk);
+    for (int i = 0; i < ZxDisk::SLOTS; i++) {
+        if (zxdFile[i].empty() || zxdFile[i].compare(0, 5, "/tmp/") == 0) continue;
+        char k[16]; snprintf(k, sizeof(k), "zxd%d.file", i);
+        nvs_set_str(buf, k, zxdFile[i].c_str());
+    }
+    for (int i = 0; i < ZxDisk::WP_SLOTS; i++) {
+        char k[16]; snprintf(k, sizeof(k), "zxd%d.wp", i);
+        nvs_set_str(buf, k, zxdWP[i] ? "true" : "false");
+    }
     for (int i = 0; i < 4; i++) {
         char k[12]; snprintf(k, sizeof(k), "mb02d%d.wp", i);
         nvs_set_str(buf, k, mb02WP[i] ? "true" : "false");

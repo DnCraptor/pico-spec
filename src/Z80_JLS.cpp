@@ -31,6 +31,7 @@
 #include "Tape.h"
 #include "Config.h"
 #include "Multiface.h"
+#include "ZxDisk.h"
 #include "FileUtils.h"
 #include "OSDMain.h"
 #include "messages.h"
@@ -60,7 +61,9 @@ static __attribute__((noinline)) void lenReadWait(uint8_t pg) {
  page = address >> 14; \
  if (__builtin_expect(g_len_rd != 0, 0)) lenReadWait(page); \
  VIDEO::Draw(3,MemESP::ramContended[page]); \
- if (page == 0 && MemESP::divmmc_mapped) \
+ if (__builtin_expect(g_opus_io != 0, 0) && (uint16_t)((address) - 0x2800) < 0x1800) \
+     result = Opus::memRead(address); \
+ else if (page == 0 && MemESP::divmmc_mapped) \
      result = ((address) < 0x2000) ? MemESP::page0_lo[address] : MemESP::page0_hi[(address) & 0x1FFF]; \
  else \
      result = MemESP::romPeek(page, MemESP::ramCurrent[page], (address) & 0x3fff);
@@ -983,6 +986,7 @@ IRAM_ATTR void Z80::check_trdos() {
     if (DivMMC::enabled) return; // DivMMC automap handled in fetchOpcode/exec_nocheck
     if (Multiface::paged) return;   // #3Dxx is its RAM, not the 48K ROM
     if (MB02::enabled) return;   // MB-02 uses tape-compatible hooks, not 0x3Dxx trap
+    if (ZxDisk::live != ZxDisk::OFF) return;   // one disk interface on the bus
 #endif
 
     if (!Config::betadisk) return;
@@ -1280,7 +1284,14 @@ IRAM_ATTR void Z80::execute() {
 
     // Ports::FDDStep();
 
+#if !PICO_RP2040
+    const uint8_t zxd = ZxDisk::live;
+    if (__builtin_expect(zxd, 0)) ZxDisk::preFetch(REG_PC, prefixOpcode == 0);
+#endif
     opCode = Z80Ops::fetchOpcode();
+#if !PICO_RP2040
+    if (__builtin_expect(zxd, 0)) ZxDisk::postFetch(REG_PC);
+#endif
 
     regR++;
 
@@ -1316,10 +1327,16 @@ IRAM_ATTR void Z80::execute() {
 IRAM_ATTR void Z80::exec_nocheck() {
 
     int nbp = Config::numPcBP;
+#if !PICO_RP2040
+    const uint8_t zxd = ZxDisk::live;   // from the menu only, never changes in here
+#endif
 
     while (CPU::tstates < CPU::stFrame) {
 
         if (nbp > 0 && Config::hasBreakPoint(REG_PC, Config::BP_PC)) return;
+#if !PICO_RP2040
+        if (__builtin_expect(zxd, 0)) ZxDisk::preFetch(REG_PC, prefixOpcode == 0);
+#endif
 
         uint8_t pg = REG_PCh >> 6;
         // Leningrad /WAIT (Leningrad.h): this fetch runs most of the frame, so the
@@ -1343,6 +1360,9 @@ IRAM_ATTR void Z80::exec_nocheck() {
         } else
 #endif
         opCode = MemESP::romPeek(pg, MemESP::ramCurrent[pg], REG_PC & 0x3fff);
+#if !PICO_RP2040
+        if (__builtin_expect(zxd, 0)) ZxDisk::postFetch(REG_PC);
+#endif
 
         regR++;
         REG_PC++;

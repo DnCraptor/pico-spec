@@ -41,6 +41,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "CPU.h"
 #include "Config.h"
 #include "Multiface.h"
+#include "ZxDisk.h"
 #include "ESPectrum.h"
 #include "Leningrad.h"
 #include "Quorum.h"
@@ -1134,6 +1135,7 @@ void ESPectrum::setup() {
 
 #if !PICO_RP2040
   Multiface::init();   // after initPools(): its 8K RAM goes to PSRAM where there is one
+  ZxDisk::init();
   // GM.DLS MIDI bank: load into butter PSRAM (preferred) or provision the flash
   // partition from SD. MUST be here — AFTER initPools() (the PSRAM arena is now
   // final) and BEFORE VIDEO::Init(): a flash erase disables XIP for the whole QMI
@@ -1430,6 +1432,7 @@ void ESPectrum::reset(uint8_t romInUse) {
 #if !PICO_RP2040
   Multiface::init();   // the machine, esxDOS or MB-02+ may have changed: on or off
   Multiface::reset();
+  ZxDisk::init();      // likewise; reset below, with the machine's ROM in place
 #endif
   // Ports. Keyboard rows 0-7 are deliberately NOT wiped: the matrix is
   // physical on real hardware, so keys held THROUGH a reset stay pressed —
@@ -1520,6 +1523,7 @@ void ESPectrum::reset(uint8_t romInUse) {
   rvmWD1793Reset(&fdd);
 #if !PICO_RP2040
   if (MB02::enabled) MB02::reset();
+  ZxDisk::reset();
 #endif
 #ifdef USE_GS
   // Without this, GS-Z80 keeps running (still streaming previous module's
@@ -3053,6 +3057,9 @@ void ESPectrum::loop() {
 #ifdef USE_GS
     GS::pollPerf();
 #endif
+#if !PICO_RP2040
+    if (ZxDisk::live != ZxDisk::OFF) ZxDisk::frameEnd();
+#endif
     // Update stats every 50 frames
     if (VIDEO::OSD && VIDEO::framecnt >= 10) {
       if (VIDEO::OSD & 0x04) {
@@ -3111,6 +3118,9 @@ void ESPectrum::loop() {
                      "MB02 TR:#%02X/SEC:#%02X/S:%d ",
                      ESPectrum::mb02_fdd.track, ESPectrum::mb02_fdd.sector,
                      ESPectrum::mb02_fdd.side);
+            OSD::drawStats();
+          } else if (ZxDisk::live != ZxDisk::OFF) {
+            ZxDisk::statLine(OSD::stats_lin2, sizeof(OSD::stats_lin2));
             OSD::drawStats();
           } else
 #endif
@@ -3178,6 +3188,13 @@ void ESPectrum::loop() {
     bool fdd_active = fctrl->fdd_active_decay != 0;
     bool fdd_write  = ((fctrl->command & 0xE0) == 0xA0) ||   // Write Sector (0xA_/0xB_)
                       ((fctrl->command & 0xF0) == 0xF0);     // Write Track  (0xF_)
+#if !PICO_RP2040
+    if (ZxDisk::live != ZxDisk::OFF) {
+        fdd_active = ZxDisk::active();
+        fdd_write  = ZxDisk::wroteRecently();
+        hasFdd = Tape::tapeStatus != TAPE_LOADING;
+    }
+#endif
     // Foreground = lamp colour when active, else the border colour so the diskette
     // glyph vanishes into the border when idle. Reuse LEDIndicators' 8x8 diskette
     // sprite (instead of a plain square) so the corner lamp matches the border row.

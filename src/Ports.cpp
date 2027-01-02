@@ -42,6 +42,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "CPU.h"
 #include "Config.h"
 #include "Multiface.h"
+#include "ZxDisk.h"
 #include "ESPectrum.h"
 #include "LEDIndicators.h"
 #include "MemESP.h"
@@ -735,6 +736,11 @@ IRAM_ATTR uint8_t Ports::input(uint16_t address) {
   } else {
     ioContentionLate(MemESP::ramContended[rambank]);
 #if !PICO_RP2040
+    // +D (#E3-#FB) / Interface 1 (#E7 #EF #F7), before everything else that lives there
+    if (__builtin_expect(ZxDisk::live != ZxDisk::OFF, 0)) {
+      if (ZxDisk::live == ZxDisk::PLUSD && (p8 & 0xE3) == 0xE3 && p8 != 0xFF) return PlusD::portIn(p8);
+      if (ZxDisk::live == ZxDisk::IF1 && If1::portHit(p8)) return If1::portIn(p8);
+    }
     // ZiFi NIC port: A0..A7 == 0xEF, A8..A15 selects register (0x00..0xC7)
     // 0xEFF7 (hi=0xEF > 0xC7) falls through to Pentagon mode16col handler below
     if (Config::zifi_enabled && p8 == 0xEF) {
@@ -1755,6 +1761,15 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
   }
 
 #if !PICO_RP2040
+  // +D (#E3-#FB) / Interface 1 (#E7 #EF #F7), see Ports::input
+  if (__builtin_expect(ZxDisk::live != ZxDisk::OFF, 0)) {
+    const bool pd = ZxDisk::live == ZxDisk::PLUSD && (a8 & 0xE3) == 0xE3 && a8 != 0xFF;
+    if (pd || (ZxDisk::live == ZxDisk::IF1 && If1::portHit(a8))) {
+      if (pd) PlusD::portOut(a8, data); else If1::portOut(a8, data);
+      ioContentionLate(MemESP::ramContended[rambank]);
+      return;
+    }
+  }
   // ZiFi NIC port: A0..A7 == 0xEF, A8..A15 selects register (0x00..0xC7)
   // 0xEFF7 (hi=0xEF > 0xC7) falls through to Pentagon mode16col handler below
   if (Config::zifi_enabled && a8 == 0xEF) {

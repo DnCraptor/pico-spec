@@ -8,6 +8,7 @@
 #if !PICO_RP2040
 #include "DivMMC.h"
 #include "MB02.h"
+#include "ZxDisk.h"
 #include "Midi.h"
 #include "IDE.h"
 #ifdef USE_GS
@@ -215,7 +216,7 @@ bool isVisible(Id i) {
         case SD:       return Config::esxdos != 0 || DivMMC::enabled;
         case ZCTRL:    return Config::zcontroller || DivMMC::zc_enabled;
         case IDE:      return ::IDE::present();
-        case FDD:      return Config::betadisk || Config::mb02 != 0 || MB02::enabled;
+        case FDD:      return Config::betadisk || Config::mb02 != 0 || MB02::enabled || ZxDisk::live != ZxDisk::OFF;
         case MIDI:     return Config::midi > 0;
         case SAA:      return Config::SAA1099;
         case TIMEX:    return Config::timex_video;
@@ -301,6 +302,12 @@ static inline uint8_t fgColor(Id i) {
         rvmWD1793* f = &ESPectrum::fdd;
 #if !PICO_RP2040
         if (MB02::enabled) f = &ESPectrum::mb02_fdd;
+#endif
+#if !PICO_RP2040
+        if (ZxDisk::live != ZxDisk::OFF)
+            zx = ZxDisk::wroteRecently() ? BRI_RED : ZxDisk::active() ? BRI_GREEN
+               : VIDEO::borderColor == WHITE ? BLUE : WHITE;
+        else
 #endif
         if (f->fdd_active_decay) {
             bool write = ((f->command & 0xE0) == 0xA0) ||   // Write Sector (0xA_/0xB_)

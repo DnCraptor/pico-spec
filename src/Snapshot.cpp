@@ -52,6 +52,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "AySound.h"
 #include "loaders.h"
 #include "Quorum.h"
+#include "ZxDisk.h"
 #include "Config.h"
 
 #include <sys/unistd.h>
@@ -83,6 +84,9 @@ bool LoadSnapshot(const string& filename, const string& force_arch, const string
     }
     g_snapshot_loading_path.clear();
     if (res) Quorum::afterSnapshot();
+#if !PICO_RP2040
+    if (res) ZxDisk::pageOut();      // the reset left the Plus D paged in
+#endif
     if (res && OSDprev) {
         VIDEO::OSD = OSDprev;
         if (Config::aspect_16_9)

@@ -20,6 +20,7 @@ using namespace std;
 #include "OSDMain.h"
 #include "Config.h"
 #include "ESPectrum.h"
+#include "ZxDisk.h"
 #include "Tape.h"
 #include "messages.h"
 #include "Debug.h"
@@ -46,6 +47,7 @@ static FIL s_outFile;
 static bool tempPathBusy(const char* path) {
     for (int u = 0; u < 4; u++)
         if (ESPectrum::fdd.disk[u] && ESPectrum::fdd.disk[u]->fname == path) return true;
+    if (ZxDisk::uses(path)) return true;
     return Tape::tapeFileType != TAPE_FTYPE_EMPTY
         && FileUtils::TAP_Path + Tape::tapeFileName == path;
 }
@@ -54,6 +56,7 @@ static void releaseTempOwners(const char* path) {
     for (int u = 0; u < 4; u++)
         if (ESPectrum::fdd.disk[u] && ESPectrum::fdd.disk[u]->fname == path)
             wdDiskEject(&ESPectrum::fdd, u);
+    ZxDisk::release(path);
     if (Tape::tapeFileType != TAPE_FTYPE_EMPTY
         && FileUtils::TAP_Path + Tape::tapeFileName == path)
         Tape::Init();   // closes the tape file
@@ -715,6 +718,7 @@ void ZipExtract::cleanup() {
     const char* exts[] = {
         ".sna", ".z80", ".p", ".tap", ".tzx", ".pzx", ".wav", ".mp3",
         ".trd", ".scl", ".udi", ".fdi", ".td0", ".mbd", ".pro", ".cpm",
+        ".mgt", ".opd", ".opu", ".mdr",
         ".mmc", ".hdf", ".hdd", ".vhd", ".iso", ".rom", ".bin", NULL
     };
     for (int i = 0; exts[i]; i++) {

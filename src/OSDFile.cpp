@@ -46,6 +46,7 @@ using namespace std;
 #include "AlfCart.h"
 #include "Config.h"
 #include "ESPectrum.h"
+#include "ZxDisk.h"
 #include "CPU.h"
 #include "Video.h"
 #include "messages.h"
@@ -1882,6 +1883,7 @@ static bool rfd_launch_tmp(string path) {
         return true;
     }
 #if !PICO_RP2040
+    if (FileUtils::ifaceForExt(ext) == IFACE_ZXD) return OSD::zxDiskLaunch(path);
     if (ext == "rom" || ext == "bin") {
         return OSD::loadAlfCart(path); // ALF cartridge — lazy-mount from SD + switch into ALF
     }
@@ -1904,6 +1906,7 @@ static void rfd_release_tmp(const string& tmpp) {
         FileUtils::TAP_Path + Tape::tapeFileName == tmpp)
         Tape::Init();   // closes the open tape FIL
 #if !PICO_RP2040
+    ZxDisk::release(tmpp.c_str());
     // An ALF cart mounted lazily from this temp path holds the FIL open; release it
     // so the next quick-start can truncate/rewrite the same /tmp/_run.<ext> file.
     if (AlfCart::active() && AlfCart::path() == tmpp) AlfCart::unmount();

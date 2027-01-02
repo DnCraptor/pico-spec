@@ -428,7 +428,8 @@ static const char *MENU_TAPEPLAYER2[2] = { "Input (P" _PIN_XSTR(LOAD_WAV_PIO) ")
     "Z-Controller\t>\n"\
     "IDE/HDD\t>\n"\
     "Snapshot\t>\n"\
-    "Multiface 128\t>\n"
+    "Multiface 128\t>\n"\
+    "Plus D / Opus / Microdrive\t>\n"
 #define MENU_STORAGE_MAIN_ES \
     "Almacenamiento\n"\
     "Casete\t>\n"\
@@ -438,7 +439,8 @@ static const char *MENU_TAPEPLAYER2[2] = { "Input (P" _PIN_XSTR(LOAD_WAV_PIO) ")
     "Z-Controller\t>\n"\
     "IDE/HDD\t>\n"\
     "Snapshots\t>\n"\
-    "Multiface 128\t>\n"
+    "Multiface 128\t>\n"\
+    "Plus D / Opus / Microdrive\t>\n"
 static const char *MENU_STORAGE_MAIN[2] = { MENU_STORAGE_MAIN_EN, MENU_STORAGE_MAIN_ES };
 #else
 #define MENU_STORAGE_MAIN_EN \

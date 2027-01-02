@@ -750,7 +750,20 @@ quick save refuses while the Multiface is busy).
 - It borrows the page-0 window of MemESP (`divmmc_mapped`, `page0_lo/hi`), which esxDOS and MB-02+ own for
   good: the three exclude each other. Before one of those takes the window `Multiface::init()` must give it back.
 - `Multiface::init()` is called by every `ESPectrum::reset()`: it follows the machine, and its 8 KB exist only while on.
+- It lies over the `ZxDisk` interfaces: `pageOut()` ends with `ZxDisk::remap()`.
 - `nmiAck()` comes after the PC went to the stack: the push must hit the old map.
+
+## Plus D, Opus Discovery, Interface 1 (`src/ZxDisk.*`, `PlusD`, `Opus`, `If1`, `MgtFdc`; RP2350) — ported from pico-speccy, NOT hw-tested
+
+Models and ports: the headers. Source commits downstream: 90a3aa4f, a94da13e, b88485bb; `MgtFdc` is its `SamFdc` without
+SAD / EDSK. Left out: QuickDOS, snapshots that keep the interface (quick save refuses while one is paged), autorun.
+
+- `ZxDisk` is the only door: `Config::zxdisk` (the choice) -> `ZxDisk::live` (on the bus now; `init()` from every reset).
+- The Z80 loops: `preFetch` (Plus D traps, the Opus's DRQ NMI) and `postFetch` (Opus / IF1 "late" traps), in `execute()`
+  AND `exec_nocheck()`. The Opus's chips are memory: `g_opus_io` in peek / poke (CPU.cpp) and `PEEK8` (Z80_JLS.cpp).
+- The IF1's ROM is in flash in BOTH halves of the window: `MemESP::mb02_write_gate` = false keeps writes off it.
+- A reset leaves the Plus D paged in on a 48K: a loader that takes the machine over calls `ZxDisk::pageOut()`.
+- FLASH: an RP2350 image must end below the gm_bank partition (1.5 MB); 1.2.44 leaves about 7 KB.
 
 ## Gamepads in the menu
 

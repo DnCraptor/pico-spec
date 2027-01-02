@@ -192,6 +192,8 @@ public:
     static bool videoModeConfirm(int timeout_sec = 15);
     // Cold-boot the machine into TR-DOS for the current arch (Pentagon/Profi/Gluk);
     // other archs fall back to a plain reset. Used after Alt+Enter mounts a disk.
+    static bool zxDiskLaunch(const string& path);   // F5 / Enter on a .mgt .opd .opu .mdr
+    static bool zxDiskMenu();                       // true: the machine was reset, close the menu
     static void bootTrdos();
     static void progressDialog(const string& title, const string& msg, int percent, int action, bool cyrillic = false);
     string inputBox(int x, int y, const string& text);
