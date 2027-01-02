@@ -2,7 +2,7 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
-## 1.2.43 - 2027-01-02
+## 1.2.43 - 2027-01-02 (release)
 
 - Multiface 128 for the 48K and 128K machines (RP2350): Storage > Multiface 128, its red button is the NMI hotkey (Alt+F10). Not together with esxDOS or MB-02+
 - Gamepads: Select + Start opens and closes the menu, B is "back" in it. On an NES pad B was a second "enter" in the menu

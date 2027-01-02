@@ -137,7 +137,7 @@ You can flash the binaries directly to the board: [Releases](https://github.com/
 
 ## Builds
 
-File name: `<board><chip>-spec-<video>[-PCM5122]-<version>.uf2`, for example `m2p2-spec-VGA-HDMI-1.2.42.uf2`.
+File name: `<board><chip>-spec-<video>[-PCM5122]-<version>.uf2`, for example `m2p2-spec-VGA-HDMI-1.2.43.uf2`.
 
 | Prefix | Board | Chip | Video |
 |---|---|---|---|
