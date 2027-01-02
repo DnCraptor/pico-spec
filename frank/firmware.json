@@ -15,9 +15,9 @@
         "48K, 128K, +2, Pentagon 128 / 512 / 1024, Byte, Leningrad-1 and 2, Quorum 64 to 1024; Profi and ALF TV Game on RP2350.",
         "TAP, TZX and PZX tapes, TRD and SCL disks, SNA and Z80 snapshots; SAVE from BASIC to a file on the SD card.",
         "AY, TurboSound, SAA1099 and Covox; General Sound, MIDI and sound over HDMI on RP2350.",
-        "VGA, HDMI, composite TV or a small TFT display, depending on the board and the file.",
+        "MGT Plus D, Opus Discovery, Interface 1 with Microdrives and Multiface 128 on RP2350.",
+        "VGA, HDMI, composite TV or a small TFT display, depending on the board and the file; multicolour and border effects.",
         "PS/2 and USB keyboards, USB mouse, NES and USB gamepads.",
-        "Multicolour, border effects and contended memory.",
         "RP2350 with an ESP-01S: FTP, SFTP and online archives of ZX programs."
       ]
     },
@@ -28,9 +28,9 @@
         "48K, 128K, +2, «Пентагон» 128 / 512 / 1024, «Байт», «Ленинград-1» и «Ленинград-2», «Кворум» от 64 до 1024; Profi и ALF TV Game на RP2350.",
         "Ленты TAP, TZX и PZX, диски TRD и SCL, снимки SNA и Z80; SAVE из Бейсика в файл на SD-карте.",
         "AY, TurboSound, SAA1099 и Covox; General Sound, MIDI и звук по HDMI на RP2350.",
-        "VGA, HDMI, телевизор или маленький TFT-дисплей, смотря какая плата и какой файл.",
+        "MGT Plus D, Opus Discovery, Interface 1 с микродрайвами и Multiface 128 на RP2350.",
+        "VGA, HDMI, телевизор или маленький TFT-дисплей, смотря какая плата и какой файл; мультиколор и эффекты на бордюре.",
         "Клавиатуры PS/2 и USB, мышь USB, геймпады NES и USB.",
-        "Мультиколор, эффекты на бордюре и медленная память.",
         "RP2350 с модулем ESP-01S: FTP, SFTP и сетевые архивы программ для ZX."
       ]
     }
