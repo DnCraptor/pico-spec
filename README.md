@@ -172,7 +172,7 @@ Default hotkey bindings (all hotkeys except F1 and ALT+F1 are reconfigurable via
 - F2 Load (SNA,Z80,P)
 - F3 Load custom snapshot
 - F4 Save custom snapshot
-- F5 Load file (TAP, TZX, PZX, TRD, SCL, UDI, FDI, MBD, SNA, Z80, MMC, HDF, DSK, ZIP) — opens a location chooser (Local / Remote / Web Archives) when WiFi is configured (RP2350)
+- F5 Load file (TAP, TZX, PZX, TRD, SCL, UDI, FDI, MBD, SNA, Z80, MMC, HDF, DSK, MGT, OPD, OPU, MDR, ZIP) — opens a location chooser (Local / Remote / Web Archives) when WiFi is configured (RP2350)
 - F6 Play/Stop tape
 - F7 Tape Browser
 - F8 CPU / Tape load stats ( [CPU] microsecs per CPU cycle, [IDL] idle microsecs, [FPS] Frames per second, [FND] FPS w/no delay applied )
