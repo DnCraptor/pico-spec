@@ -2,6 +2,14 @@
 
 Versions without "release" were built from `main` only. "RP2350" marks what the RP2040 builds leave out.
 
+## 1.2.43 - 2027-01-02
+
+- Multiface 128 for the 48K and 128K machines (RP2350): Storage > Multiface 128, its red button is the NMI hotkey (Alt+F10). Not together with esxDOS or MB-02+
+- Gamepads: Select + Start opens and closes the menu, B is "back" in it. On an NES pad B was a second "enter" in the menu
+- A new video mode that hangs before the "keep it?" question is undone on the next start
+- Gigascreen (RP2350): the mixed colours are right again after a change of the palette
+- ZIP files are unpacked with buffers of up to 8 KB where the memory allows, not 512 bytes
+
 ## 1.2.42 - 2026-12-31 (release)
 
 - 48K machines on an RP2040 without a card and PSRAM have all 48 KB: there was no memory behind #C000-#FFFF

@@ -128,6 +128,7 @@ bool     Config::driveWP[4] = { true, true, true, true };
 uint8_t  Config::esxdos = 0;
 string   Config::esxdos_hdf_image[2] = {"", ""};
 uint8_t  Config::mb02 = 0;
+uint8_t  Config::multiface = 0;
 bool     Config::mb02WP[4] = { true, true, true, true };
 string   Config::mb02DiskFile[4] = { "", "", "", "" };
 uint8_t  Config::mb02SoundLed = 0; // 0=Off, 1=Led, 2=Sound, 3=Sound+Led
@@ -952,6 +953,7 @@ void Config::load() {
             }
         }
         nvs_get_u8("mb02", mb02, sts);
+        nvs_get_u8("multiface", multiface, sts);
         for (int i = 0; i < 4; i++) {
             char k[16]; snprintf(k, sizeof(k), "mb02d%d.wp", i);
             nvs_get_b(k, mb02WP[i], sts);
@@ -1301,6 +1303,7 @@ void Config::save(const char* path) {
         nvs_set_str(buf, k, v);
     }
     nvs_set_u8(buf,"mb02", mb02);
+    nvs_set_u8(buf,"multiface", multiface);
     for (int i = 0; i < 4; i++) {
         char k[12]; snprintf(k, sizeof(k), "mb02d%d.wp", i);
         nvs_set_str(buf, k, mb02WP[i] ? "true" : "false");
@@ -1427,7 +1430,7 @@ void Config::savePendingVideoMode() {
     }
 }
 
-bool Config::loadPendingVideoMode(uint8_t &hdmi_vm, uint8_t &vga_vm) {
+static bool readPendingVideoMode(uint8_t &hdmi_vm, uint8_t &vga_vm, uint8_t &armed) {
     if (!FileUtils::fsMount) return false;
     FIL* handle = fopen2(VMODE_PENDING_FILE, FA_READ);
     if (!handle) return false;
@@ -1452,7 +1455,38 @@ bool Config::loadPendingVideoMode(uint8_t &hdmi_vm, uint8_t &vga_vm) {
 
     nvs_get_u8("hdmi_vmode", hdmi_vm, sts);
     nvs_get_u8("vga_vmode", vga_vm, sts);
+    nvs_get_u8("armed", armed, sts);
     return true;
+}
+
+bool Config::loadPendingVideoMode(uint8_t &hdmi_vm, uint8_t &vga_vm) {
+    uint8_t armed = 0;
+    return readPendingVideoMode(hdmi_vm, vga_vm, armed);
+}
+
+// The dialog is asked in ESPectrum::loop, so a mode that stops the board before it came
+// back on every power-up.
+bool Config::armPendingVideoMode() {
+    uint8_t hdmi_vm = Config::hdmi_video_mode, vga_vm = Config::vga_video_mode, armed = 0;
+    if (!readPendingVideoMode(hdmi_vm, vga_vm, armed)) return false;
+    if (armed) {
+        Debug::log("vmode: the last boot never got to the confirm dialog, back to hdmi %u vga %u", hdmi_vm, vga_vm);
+        Config::hdmi_video_mode = hdmi_vm;
+        Config::vga_video_mode = vga_vm;
+        Config::save();
+        clearPendingVideoMode();
+        return true;
+    }
+    FIL* handle = fopen2(VMODE_PENDING_FILE, FA_WRITE | FA_CREATE_ALWAYS);
+    if (handle) {
+        NvsWriter buf;
+        buf.f = handle;
+        nvs_set_u8(buf, "hdmi_vmode", hdmi_vm);
+        nvs_set_u8(buf, "vga_vmode", vga_vm);
+        nvs_set_u8(buf, "armed", 1);
+        fclose2(handle);
+    }
+    return false;
 }
 
 void Config::clearPendingVideoMode() {

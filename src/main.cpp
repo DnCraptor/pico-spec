@@ -69,6 +69,7 @@ uint8_t rx[4] = { 0 };
 struct semaphore vga_start_semaphore;
 struct semaphore graphics_init_done_semaphore;
 #include "Video.h"
+#include "OSDMain.h"
 
 struct input_bits_t {
     bool a: true;
@@ -408,12 +409,14 @@ static void nespad_tick1(void) {
         if (Config::joy2cursor) joyPushData(sel ? fabgl::VirtualKey::VK_0 : fabgl::VirtualKey::VK_RETURN, false);
     }
 
+    static bool b_esc = false;     // this press of B went out as Back
     if (pressed & DPAD_B) {
-        joyPushData(fabgl::VirtualKey::VK_MENU_ENTER, true);
+        b_esc = OSD::padBack;
+        joyPushData(b_esc ? fabgl::VirtualKey::VK_ESCAPE : fabgl::VirtualKey::VK_MENU_ENTER, true);
         if (Config::secondJoy != 1) joyPushData(fabgl::VirtualKey::VK_DPAD_ALTFIRE, true);
         if (Config::joy2cursor) joyPushData(sel ? fabgl::VirtualKey::VK_1 : fabgl::VirtualKey::VK_SPACE, true);
     } else if (released & DPAD_B) {
-        joyPushData(fabgl::VirtualKey::VK_MENU_ENTER, false);
+        joyPushData(b_esc ? fabgl::VirtualKey::VK_ESCAPE : fabgl::VirtualKey::VK_MENU_ENTER, false);
         if (Config::secondJoy != 1) joyPushData(fabgl::VirtualKey::VK_DPAD_ALTFIRE, false);
         if (Config::joy2cursor) joyPushData(sel ? fabgl::VirtualKey::VK_1 : fabgl::VirtualKey::VK_SPACE, false);
     }

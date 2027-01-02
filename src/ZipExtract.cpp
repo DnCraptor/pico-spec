@@ -340,17 +340,39 @@ bool ZipExtract::extractFileInner(FIL* zipFile, uint16_t compression, uint32_t c
     return false;
 }
 
+// A copy buffer: 8 KB or what there is, so that a read or a write is one multi-sector
+// command of the card instead of one per 512 bytes. On thin memory the caller's 512 bytes
+// on the stack do. After the inflate state and the dictionary: they must not lose to it.
+#define ZIP_IO_MAX 8192u
+struct ZipIoBuf {
+    uint8_t  small[ZIP_BUF_SIZE];
+    uint8_t* p = small;
+    uint32_t cap = ZIP_BUF_SIZE;
+    void grow(uint32_t flags) {
+        for (uint32_t n = ZIP_IO_MAX; n > ZIP_BUF_SIZE; n >>= 1) {
+            if (getLargestAllocatable() < n + 4096) continue;
+            if (uint8_t* q = (uint8_t*)Buffer::palloc(n, Buffer::NEED_POINTER | Buffer::USE_NET_ARENA | flags)) {
+                p = q; cap = n;
+                return;
+            }
+        }
+    }
+    ~ZipIoBuf() { if (p != small) Buffer::pfree(p); }
+};
+
 bool ZipExtract::extractStored(FIL* zipFile, uint32_t size, const char* outPath) {
     FIL& outFile = s_outFile;
     if (f_open(&outFile, outPath, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
         return false;
 
-    uint8_t buf[ZIP_BUF_SIZE];
+    ZipIoBuf io;
+    io.grow(0);
+    uint8_t* const buf = io.p;
     UINT br, bw;
     uint32_t remaining = size;
 
     while (remaining > 0) {
-        uint32_t chunk = (remaining < ZIP_BUF_SIZE) ? remaining : ZIP_BUF_SIZE;
+        uint32_t chunk = (remaining < io.cap) ? remaining : io.cap;
         if (f_read(zipFile, buf, chunk, &br) != FR_OK || br != chunk) {
             f_close(&outFile);
             return false;
@@ -385,17 +407,14 @@ bool ZipExtract::extractDeflate(FIL* zipFile, uint32_t compressedSize, const cha
     if (f_open(&outFile, outPath, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
         return false;
 
-    uint8_t s_inbuf[ZIP_BUF_SIZE];
-    uint8_t s_outbuf[ZIP_BUF_SIZE];
+    ZipIoBuf in, out;
     z_stream stream;
 
     memset(&stream, 0, sizeof(stream));
     stream.zalloc = zip_zalloc;   // inflate state → Buffer (arena/heap), off the tight heap
     stream.zfree  = zip_zfree;
-    stream.next_in = s_inbuf;
+    stream.next_in = in.p;
     stream.avail_in = 0;
-    stream.next_out = s_outbuf;
-    stream.avail_out = ZIP_BUF_SIZE;
 
     // compressedSize==0 with the data-descriptor flag (flags&0x08) means a
     // streaming packer wrote the file without back-patching the local header —
@@ -431,15 +450,21 @@ bool ZipExtract::extractDeflate(FIL* zipFile, uint32_t compressedSize, const cha
         return false;
     }
 
+    // The card reads into the first one: SRAM if there is some. The second is written by the CPU only.
+    in.grow(0);
+    out.grow(Buffer::PREFER_PSRAM);
+    stream.next_out = out.p;
+    stream.avail_out = out.cap;
+
     bool success = true;
     UINT br, bw;
 
     for (;;) {
         if (!stream.avail_in && !in_eof) {
-            uint32_t n = unbounded ? ZIP_BUF_SIZE
-                                   : ((infile_remaining < ZIP_BUF_SIZE) ? infile_remaining : ZIP_BUF_SIZE);
+            uint32_t n = unbounded ? in.cap
+                                   : ((infile_remaining < in.cap) ? infile_remaining : in.cap);
             if (n > 0) {
-                if (f_read(zipFile, s_inbuf, n, &br) != FR_OK) {
+                if (f_read(zipFile, in.p, n, &br) != FR_OK) {
                     success = false;
                     break;
                 }
@@ -452,7 +477,7 @@ bool ZipExtract::extractDeflate(FIL* zipFile, uint32_t compressedSize, const cha
                     } else if (br < n) {
                         in_eof = true;        // short read = last chunk
                     }
-                    stream.next_in = s_inbuf;
+                    stream.next_in = in.p;
                     stream.avail_in = br;
                 }
             } else {
@@ -465,15 +490,15 @@ bool ZipExtract::extractDeflate(FIL* zipFile, uint32_t compressedSize, const cha
         int status = inflate(&stream, finishing ? Z_FINISH : Z_SYNC_FLUSH);
 
         if ((status == Z_STREAM_END) || (!stream.avail_out)) {
-            uint32_t n = ZIP_BUF_SIZE - stream.avail_out;
+            uint32_t n = out.cap - stream.avail_out;
             if (n > 0) {
-                if (f_write(&outFile, s_outbuf, n, &bw) != FR_OK || bw != n) {
+                if (f_write(&outFile, out.p, n, &bw) != FR_OK || bw != n) {
                     success = false;
                     break;
                 }
             }
-            stream.next_out = s_outbuf;
-            stream.avail_out = ZIP_BUF_SIZE;
+            stream.next_out = out.p;
+            stream.avail_out = out.cap;
         }
 
         if (status == Z_STREAM_END) break;

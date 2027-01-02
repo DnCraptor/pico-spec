@@ -235,7 +235,8 @@ static bool mouse_layout_feed (uint8_t instance, uint8_t const* report, uint16_t
 static void mouse_layout_clear(uint8_t instance);
 static bool mouse_layout_ready(uint8_t instance);
 static uint16_t mouse_layout_foreign[CFG_TUH_HID];   // reports on a parsed mouse that are not its own
-struct PadPrev { bool u, d, l, r; uint32_t b; };
+static PadMenu s_padMenu;   // the pads that share gamepad1_bits
+struct PadPrev { bool u, d, l, r; uint32_t b; PadMenu m; };
 // Generic pads, parsed at mount (itf_protocol NONE). A small pool, not one per HID
 // instance: a layout is ~60 bytes and there are 8 instances, but never 8 such pads.
 #if PICO_RP2040
@@ -652,7 +653,8 @@ static void process_mouse_report(hid_mouse_report_t const * report, uint16_t len
 //   [5] high nibble = face buttons : 0x10=X, 0x20=A, 0x40=B, 0x80=Y
 //   [6] shoulders/system           : 0x01=L, 0x02=R, 0x10=Select, 0x20=Start
 // Mapping to emulator: D-pad and B (fire) feed Kempston via VK_DPAD_*; A is
-// alt-fire; Start opens OSD (F1); Select is Backspace in menu.
+// alt-fire (Back in the menu); Select + Start opens it (F1, padMenuKeys); Select is
+// Backspace there.
 static void process_hid_gamepad(uint8_t const* report, uint16_t len)
 {
     if (len < 7) return;
@@ -730,6 +732,7 @@ static void process_hid_gamepad(uint8_t const* report, uint16_t len)
     gamepad1_bits.b = btn_b;
     gamepad1_bits.start = btn_start;
     gamepad1_bits.select = btn_sel;
+    padMenuKeys(s_padMenu, gamepad1_bits.a, gamepad1_bits.select, gamepad1_bits.start);
 }
 
 //--------------------------------------------------------------------+
@@ -830,6 +833,7 @@ static void process_ds4_gamepad(uint8_t instance, uint8_t const* report, uint16_
     gamepad1_bits.b = btn_cross;
     gamepad1_bits.start = btn_options;
     gamepad1_bits.select = btn_share;
+    padMenuKeys(s_padMenu, gamepad1_bits.a, gamepad1_bits.select, gamepad1_bits.start);
 
     uint16_t dec = 0;
     if (up) dec |= HID_DEC_UP;       if (down) dec |= HID_DEC_DOWN;
@@ -944,6 +948,7 @@ static void process_ds5_gamepad(uint8_t instance, uint8_t const* report, uint16_
     gamepad1_bits.b = btn_cross;
     gamepad1_bits.start = btn_options;
     gamepad1_bits.select = btn_create;
+    padMenuKeys(s_padMenu, gamepad1_bits.a, gamepad1_bits.select, gamepad1_bits.start);
 
     uint16_t dec = 0;
     if (up) dec |= HID_DEC_UP;       if (down) dec |= HID_DEC_DOWN;
@@ -1053,6 +1058,7 @@ static void process_f710_dinput(uint8_t instance, uint8_t const* report, uint16_
     gamepad1_bits.b      = btn_a;
     gamepad1_bits.start  = btn_start;
     gamepad1_bits.select = btn_back;
+    padMenuKeys(s_padMenu, gamepad1_bits.a, gamepad1_bits.select, gamepad1_bits.start);
 
     uint16_t dec = 0;
     if (up) dec |= HID_DEC_UP;       if (down) dec |= HID_DEC_DOWN;
@@ -1150,6 +1156,7 @@ static void process_gp_2563_0575(uint8_t instance, uint8_t const* report, uint16
     gamepad1_bits.b      = btn_a;
     gamepad1_bits.start  = btn_start;
     gamepad1_bits.select = btn_select;
+    padMenuKeys(s_padMenu, gamepad1_bits.a, gamepad1_bits.select, gamepad1_bits.start);
 
     uint16_t dec = 0;
     if (up) dec |= HID_DEC_UP;       if (down) dec |= HID_DEC_DOWN;
@@ -1248,6 +1255,7 @@ static void process_gp_feed_2320(uint8_t instance, uint8_t const* report, uint16
     gamepad1_bits.b      = btn_a;
     gamepad1_bits.start  = btn_start;
     gamepad1_bits.select = btn_select;
+    padMenuKeys(s_padMenu, gamepad1_bits.a, gamepad1_bits.select, gamepad1_bits.start);
 
     uint16_t dec = 0;
     if (up) dec |= HID_DEC_UP;       if (down) dec |= HID_DEC_DOWN;
@@ -1356,6 +1364,7 @@ static void process_gp_0810_0001(uint8_t instance, uint8_t const* report, uint16
     gamepad1_bits.b      = btn_b;
     gamepad1_bits.start  = btn_start;
     gamepad1_bits.select = btn_select;
+    padMenuKeys(s_padMenu, gamepad1_bits.a, gamepad1_bits.select, gamepad1_bits.start);
 
     uint16_t dec = 0;
     if (up)         dec |= HID_DEC_UP;     if (down)       dec |= HID_DEC_DOWN;
@@ -1422,6 +1431,7 @@ static void pad_apply(PadPrev& p, bool up, bool down, bool left, bool right, uin
     const uint32_t ch = buttons ^ p.b;
     p.b = buttons;
     if (!ch) return;
+    padMenuKeys(p.m, (buttons >> 1) & 1u, (buttons >> 8) & 1u, (buttons >> 9) & 1u);
     auto bit = [&](int n) { return (buttons >> n) & 1u; };
     auto changed = [&](int n) { return (ch >> n) & 1u; };
     if (changed(0)) { joyPushData(fabgl::VirtualKey::VK_MENU_ENTER, bit(0)); if (sj) joyPushData(fabgl::VirtualKey::VK_DPAD_FIRE, bit(0)); }

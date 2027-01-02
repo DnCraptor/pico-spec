@@ -40,6 +40,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "Subsystem.h"
 #include "CPU.h"
 #include "Config.h"
+#include "Multiface.h"
 #include "ESPectrum.h"
 #include "Leningrad.h"
 #include "Quorum.h"
@@ -105,6 +106,23 @@ extern "C" size_t getLargestAllocatable(void);  // defined in OSDMain.cpp
 // KEYBOARD
 //=======================================================================================
 fabgl::PS2Controller ESPectrum::PS2Controller;
+
+// Pads in the menu: B is Back (Esc), Select + Start together is F1. What was pressed is
+// remembered, so its release goes out also when the menu has closed meanwhile.
+void padMenuKeys(PadMenu& m, bool b, bool select, bool start) {
+  const bool chord = select && start;
+  if (chord != m.f1) {
+    m.f1 = chord;
+    joyPushData(fabgl::VirtualKey::VK_F1, chord);
+  }
+  if (b != m.b) {
+    m.b = b;
+    if (b ? OSD::padBack : m.esc) {
+      m.esc = b;
+      joyPushData(fabgl::VirtualKey::VK_ESCAPE, b);
+    }
+  }
+}
 
 void joyPushData(fabgl::VirtualKey virtualKey, bool down) {
   fabgl::Keyboard *kbd = ESPectrum::PS2Controller.keyboard();
@@ -750,6 +768,8 @@ static void powerOnDramFill(uint8_t *p, uint32_t page) {
 
 static void setFrameAudio();
 
+static bool s_vmodeReverted = false;   // setup went back to the old video mode: loop says so
+
 void ESPectrum::setup() {
   //=======================================================================================
   // INIT FILESYSTEM
@@ -767,8 +787,10 @@ void ESPectrum::setup() {
   // LOAD CONFIG
   //=======================================================================================
   Config::initHotkeys(); // fill hotkey defaults even without SD
-  if (FileUtils::fsMount)
+  if (FileUtils::fsMount) {
     Config::load();
+    s_vmodeReverted = Config::armPendingVideoMode();
+  }
 #if !PICO_RP2040
   // Mount the ALF cartridge from SD (served lazily on demand like a wd1793 disk),
   // per Config::alfCartPath. Empty drive if none is set or the SD file is missing —
@@ -1111,6 +1133,7 @@ void ESPectrum::setup() {
 #endif
 
 #if !PICO_RP2040
+  Multiface::init();   // after initPools(): its 8K RAM goes to PSRAM where there is one
   // GM.DLS MIDI bank: load into butter PSRAM (preferred) or provision the flash
   // partition from SD. MUST be here — AFTER initPools() (the PSRAM arena is now
   // final) and BEFORE VIDEO::Init(): a flash erase disables XIP for the whole QMI
@@ -1404,6 +1427,10 @@ void ESPectrum::reset() {
 }
 
 void ESPectrum::reset(uint8_t romInUse) {
+#if !PICO_RP2040
+  Multiface::init();   // the machine, esxDOS or MB-02+ may have changed: on or off
+  Multiface::reset();
+#endif
   // Ports. Keyboard rows 0-7 are deliberately NOT wiped: the matrix is
   // physical on real hardware, so keys held THROUGH a reset stay pressed —
   // the Byte's built-in ROM test is entered exactly that way (Ы+В+А = S+D+F
@@ -2587,6 +2614,10 @@ void ESPectrum::loop() {
           } else {
               Config::clearPendingVideoMode();
           }
+      } else if (s_vmodeReverted) {
+          sleep_ms(500);
+          OSD::osdCenteredMsg(Config::lang ? "Modo de video anterior restaurado"
+                                           : "Video mode failed, old one restored", LEVEL_WARN, 2500);
       }
   }
 

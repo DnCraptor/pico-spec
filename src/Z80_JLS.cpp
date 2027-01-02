@@ -30,6 +30,7 @@
 #include "CPU.h"
 #include "Tape.h"
 #include "Config.h"
+#include "Multiface.h"
 #include "FileUtils.h"
 #include "OSDMain.h"
 #include "messages.h"
@@ -980,6 +981,7 @@ IRAM_ATTR void Z80::check_trdos() {
 
 #if !PICO_RP2040
     if (DivMMC::enabled) return; // DivMMC automap handled in fetchOpcode/exec_nocheck
+    if (Multiface::paged) return;   // #3Dxx is its RAM, not the 48K ROM
     if (MB02::enabled) return;   // MB-02 uses tape-compatible hooks, not 0x3Dxx trap
 #endif
 
@@ -1195,6 +1197,9 @@ void Z80::doNMI(void) {
 #endif
     if (g_quorum) Quorum::nmiAck();     // clears #00: on the 128 the SYS ROM answers at #0066
     nmi();
+#if !PICO_RP2040
+    if (Multiface::enabled) Multiface::nmiAck();   // after the push: that write went to the old map
+#endif
 
 }
 

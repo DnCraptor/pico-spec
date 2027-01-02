@@ -56,12 +56,13 @@ Best performance for case Pimoroni "Pico Plus 2" is used.
 - General Sound (GS) emulation: dedicated Z80 with selectable clock (12/13/14/20/24 MHz) on core1 with 2 MB sample RAM, ring-buffered DAC, host→GS FIFO for no-handshake loaders. Auto-enabled on RP2350 boards with butter PSRAM.
 - MIDI support: external UART output (AY bit-bang, ShamaZX), a built-in procedural software synthesizer, and a **GM.DLS wavetable synth** that plays a real General MIDI sound bank loaded from SD (RP2350 only).
 - Beeper & Mic emulation (Cobra’s Arc).
+- Multiface 128 (ROM 87.2) for 48K and 128K: Storage → Multiface 128; ALT+F10 is its red button (RP2350 only).
 - Dual keyboard support: you can connect two devices: first using PS/2 protocol and second using USB at the same time.
 - PS/2 Joystick emulation (Cursor, Sinclair, Kempston and Fuller).
 - Two real joysticks support (Up to 8 button joysticks).
 - SAVE from BASIC appends to `/saved.tap` on the SD card (48K ROM routine); without a card it goes out as sound.
 - Kempston mouse with wheel and middle button (USB).
-- USB HID gamepad support: XInput (Xbox 360/One), DualShock 4 (PS4), DualSense (PS5), generic HID gamepads with auto-detected report descriptors and analog trigger support.
+- USB HID gamepad support: XInput (Xbox 360/One), DualShock 4 (PS4), DualSense (PS5), generic HID gamepads with auto-detected report descriptors and analog trigger support. Select + Start opens the menu, B goes back in it.
 - Emulation of Betadisk interface with four drives and TRD, SCL, UDI, FDI (read and write) and TD0 (Teledisk, read-only) support. Fast and realtime modes. Per-drive Write Protect, inline drive status in the Drives menu, F5 slot-picker popup (F2 toggle WP, F8 eject) when mounting from the file browser.
 - FDI copy protection: sectors that were physically damaged on the original floppy stay damaged — a write lands only up to the damaged spot and the CRC error never heals, so protections that write a pattern and look for where it breaks (Чёрный Ворон / Black Raven) load. The damage position is derived from the image itself, no extra files needed (RP2350 only).
 - TR-DOS auto-boot: optionally inject a boot loader into TRD/SCL images that lack one, so downloaded disks auto-start (Storage → Betadisk → Auto-boot) (RP2350 only).
@@ -156,7 +157,7 @@ File name: `<board><chip>-spec-<video>[-PCM5122]-<version>.uf2`, for example `m2
 
 | What | Why | Where |
 |---|---|---|
-| Timex 512-pixel mode is shown as 256 pixels ([issue 58](https://github.com/DnCraptor/pico-spec/issues/58)) | each pair of pixels is merged into one | `src/Video.cpp:2789` |
+| Timex 512-pixel mode is shown as 256 pixels ([issue 58](https://github.com/DnCraptor/pico-spec/issues/58)) | each pair of pixels is merged into one | `src/Video.cpp:2795` |
 | RP2350-PiZero: the picture disappears on some HDMI monitors ([issue 26](https://github.com/DnCraptor/pico-spec/issues/26)) | cause not found, reported on 1.2.J | `CMakeLists.txt:121` (clock) |
 | Hardware TV output (`-DTV=ON`) is not released | never tried on Murmulator 2; the pin now comes from the board | `drivers/tv/tv.h:8` |
 | HDMI audio: a cheap USB 2.0 capture device will probably lose the picture | the sound needs another coding of the signal, and that device dropped it without sound too; monitors take it | `drivers/hdmi/hdmi.c:992` |
@@ -186,7 +187,7 @@ Default hotkey bindings (all hotkeys except F1 and ALT+F1 are reconfigurable via
 - ALT+F6 Disk menu
 - ALT+F8 Toggle LED indicators
 - ALT+F9 Input poke
-- ALT+F10 NMI (Pentagon: modal menu with NMI / Magic Button options)
+- ALT+F10 NMI (the button of a Multiface 128 if it is on; Pentagon: modal menu with NMI / Magic Button options)
 - ALT+F11 Reset to... (modal menu: Service/Gluk/Service ROM, TR-DOS, 128K, 48K — depends on machine; Profi has its own Service ROM / TR-DOS / 128K / 48K set)
 - ALT+F12 USB Boot / Update Firmware
 - ALT+PageUp Switch Gigascreen mode (Off → On → Auto cycle)

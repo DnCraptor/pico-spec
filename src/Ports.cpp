@@ -41,6 +41,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "SAASound.h"
 #include "CPU.h"
 #include "Config.h"
+#include "Multiface.h"
 #include "ESPectrum.h"
 #include "LEDIndicators.h"
 #include "MemESP.h"
@@ -846,6 +847,14 @@ IRAM_ATTR uint8_t Ports::input(uint16_t address) {
     data = 0xff;
 
 #if !PICO_RP2040
+    // Multiface 128 (#BF pages in, #3F pages out), while its button made it visible
+    if (__builtin_expect(Multiface::active, 0) && Multiface::portHit((uint8_t)address)) {
+      uint8_t v;
+      if (Multiface::portIn((uint8_t)address, v)) {
+        ioContentionLate(MemESP::ramContended[rambank]);
+        return v;
+      }
+    }
     // MB-02+ ports: FDC (#0F/#2F/#4F/#6F), floppy status (#13)
     if (MB02::enabled) {
       uint8_t lo = address & 0xFF;
@@ -2303,6 +2312,9 @@ IRAM_ATTR void Ports::output(uint16_t address, uint8_t data) {
       return;
     }
 #if !PICO_RP2040
+    // Multiface 128 only listens: the write goes on to whatever else sits there
+    if (__builtin_expect(Multiface::active, 0) && Multiface::portHit((uint8_t)address))
+      Multiface::portOut((uint8_t)address);
     // MB-02+ ports: FDC (#0F/#2F/#4F/#6F), floppy control (#13), memory paging (#17)
     if (MB02::enabled) {
       uint8_t lo = address & 0xFF;

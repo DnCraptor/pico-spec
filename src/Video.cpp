@@ -1196,6 +1196,10 @@ void VIDEO::mode16colUpdatePlanes() {
 }
 #endif
 
+#if !PICO_RP2040
+static bool gigsBlendLUTReady = false;   // initGigascreenBlendLUT has run for the current palette
+#endif
+
 // Apply palette: rebuild spectrum_rgb888 from current palette's brightness levels,
 // then apply color matrix to all palette entries.
 void VIDEO::applyPalette() {
@@ -1221,8 +1225,11 @@ void VIDEO::applyPalette() {
 
     Debug::log2SD("applyPalette: done, 240+16+1 entries written");
 
-    // Re-apply GigaScreen blend palette if active
+    // The loop above has overwritten the GigaScreen blends (slots 17..136) with the
+    // plain colour cube and they depend on the palette: build them again, now or when
+    // GigaScreen is switched on.
 #if !PICO_RP2040
+    gigsBlendLUTReady = false;
     if (Config::gigascreen_enabled)
         initGigascreenBlendLUT();
 #endif
@@ -2674,11 +2681,10 @@ IRAM_ATTR void VIDEO::MainScreen_Blank_Snow_Opcode(bool contended) {
 // Supports standard 16 Spectrum colors (indices 0-15)
 // Blended colors stored in palette slots 17-239
 static uint8_t gigsBlendLUT[256]; // indexed by (prev * 16 + cur)
-static bool gigsBlendLUTReady = false;
 
 void initGigascreenBlendLUT() {
-    // One-shot. Table + palette slots 17..136 only depend on spectrum_rgb888[],
-    // which never changes after boot. Re-entering this from an emulation context
+    // Once per palette (applyPalette clears the flag). Table + palette slots 17..136
+    // only depend on spectrum_rgb888[]. Re-entering this from an emulation context
     // (e.g. ULA+ disable -> palette restore) races with HDMI DMA reading conv_color
     // and produces palette tearing at the top of the screen.
     if (gigsBlendLUTReady) return;

@@ -742,6 +742,21 @@ Navigator were not taken.
 - The 64 shares Leningrad-1's cyclic border (`g_len_wrap`).
 - Left out: the downstream's "keys to guest" mode (F1-F6, arrows, Backspace on #7E).
 
+## Multiface 128 (`src/Multiface.*`, RP2350) — ported from pico-speccy, NOT hw-tested
+
+Model and ports: `Multiface.h`. Source commit downstream: 6755373a (its snapshot block was left out:
+quick save refuses while the Multiface is busy).
+
+- It borrows the page-0 window of MemESP (`divmmc_mapped`, `page0_lo/hi`), which esxDOS and MB-02+ own for
+  good: the three exclude each other. Before one of those takes the window `Multiface::init()` must give it back.
+- `Multiface::init()` is called by every `ESPectrum::reset()`: it follows the machine, and its 8 KB exist only while on.
+- `nmiAck()` comes after the PC went to the stack: the push must hit the old map.
+
+## Gamepads in the menu
+
+`padMenuKeys()` (ESPectrum.cpp) is called after every report of a pad: Select + Start = F1, B = Esc, the latter only
+while `OSD::padBack` (`do_OSD` runs, not the joystick test). A new pad handler must call it.
+
 ## RP2040 runs at 252 MHz by default (since 1.2.40), 378 is a choice in the Overclock menu
 
 A Murmulator 2 with an RP2040 hung at 378 MHz / 1.30 V, before F1 or a second after the picture. Recorded on the

@@ -44,6 +44,8 @@ static xinput_snap_t xinput_snap[CFG_TUH_XINPUT];
 #include "ESPectrum.h"
 #include "Video.h"
 
+static PadMenu s_padMenu;
+
 // Mapping mirrors hid_app.cpp process_ds4_gamepad/process_hid_gamepad:
 // D-pad+stick → Kempston (VK_DPAD_*) + OSD nav (VK_MENU_*), no cursor
 // overlay. A=Fire, B=AltFire, Start=F1/Start, Back=Select, X/Y/LB/RB →
@@ -148,6 +150,7 @@ void tuh_xinput_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t c
     gamepad1_bits.b      = btn_a;
     gamepad1_bits.start  = btn_start;
     gamepad1_bits.select = btn_back;
+    padMenuKeys(s_padMenu, gamepad1_bits.a, gamepad1_bits.select, gamepad1_bits.start);
 
     tuh_xinput_receive_report(dev_addr, instance);
 }

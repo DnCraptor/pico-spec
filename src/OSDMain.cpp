@@ -50,6 +50,7 @@ visit https://zxespectrum.speccy.org/contacto
 #include "ESPectrum.h"
 #include "messages.h"
 #include "Config.h"
+#include "Multiface.h"
 #include "Debug.h"
 #include "Snapshot.h"
 #include "MemESP.h"
@@ -1620,6 +1621,12 @@ static void ide_create_progress(uint32_t done, uint32_t total) {
 
 static bool persistSave(uint8_t slotnumber, uint8_t opt2, bool quicksave = false)
 {
+#if !PICO_RP2040
+    if (Multiface::busy()) {     // a .sna has no place for its ROM and RAM: nothing could run on
+        OSD::osdCenteredMsg("Leave the Multiface menu first", LEVEL_WARN, 2000);
+        return false;
+    }
+#endif
     FILINFO stat_buf;
     char persistfname[sizeof(DISK_PSNA_FILE) + 7];
     char persistfinfo[sizeof(DISK_PSNA_FILE) + 7];
@@ -1783,6 +1790,8 @@ void OSD::nmiAction() {
     if (DivMMC::enabled) {
         // DivMMC NMI: automap at 0x0066 handled by preOpcFetch/postOpcFetch
         Z80::triggerNMI();
+    } else if (Multiface::enabled) {
+        Multiface::request();       // its red button; does nothing while its menu is up
     } else
 #endif
     if (Z80Ops::isByte) {
@@ -1832,7 +1841,15 @@ void OSD::nmiAction() {
     }
 }
 
+bool OSD::padBack = false;
+
 void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
+
+    struct PadBackGuard {
+        bool was = padBack;
+        PadBackGuard()  { padBack = true; }
+        ~PadBackGuard() { padBack = was; }
+    } padBackGuard;
 
     struct AYGuard {
         AYGuard()  { if (Config::audio_driver == 3) send_to_595(LOW(AY_Enable)); }
@@ -3374,6 +3391,11 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                                 OSD::osdCenteredMsg("MB-02+ disabled", LEVEL_WARN, 2000);
                                             }
 #if !PICO_RP2040
+                                            if (newval && Config::multiface) {
+                                                Config::multiface = 0;
+                                                Multiface::init();   // gives page 0 back before DivMMC takes it
+                                                OSD::osdCenteredMsg("Multiface 128 disabled", LEVEL_WARN, 2000);
+                                            }
                                             if (newval && Config::zcontroller) {
                                                 Config::zcontroller = false;
                                                 DivMMC::zc_shutdown();
@@ -3518,6 +3540,11 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                                     OSD::osdCenteredMsg("Z-Controller disabled", LEVEL_WARN, 2000);
                                 }
 #endif
+                                if (Config::mb02 && Config::multiface) {
+                                    Config::multiface = 0;
+                                    Multiface::init();      // gives page 0 back before MB-02+ takes it
+                                    OSD::osdCenteredMsg("Multiface 128 disabled", LEVEL_WARN, 2000);
+                                }
                                 MB02::init();
                                 if (Config::mb02 && !MB02::enabled) {
                                     OSD::osdCenteredMsg("MB-02+: not enough memory", LEVEL_ERROR, 2000);
@@ -3796,6 +3823,50 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                         }
                     }
 #if !PICO_RP2040
+                    else if (FileUtils::fsMount && stor_num == 8) { // Multiface 128
+                        menu_saverect = true;
+                        menu_curopt = Config::multiface ? 1 : 2;
+                        while (1) {
+                            menu_level = 2;
+                            string mmenu = "Multiface 128\n";
+                            mmenu += MENU_YESNO[Config::lang];
+                            mmenu.replace(mmenu.find("[Y",0),2, Config::multiface ? "[*" : "[ ");
+                            mmenu.replace(mmenu.find("[N",0),2, Config::multiface ? "[ " : "[*");
+                            uint8_t opt = menuRun(mmenu);
+                            if (opt == 0) {
+                                menu_curopt = 8;
+                                menu_level = 1;
+                                break;
+                            }
+                            const uint8_t newval = opt == 1 ? 1 : 0;
+                            menu_curopt = opt;
+                            menu_saverect = false;
+                            if (newval == Config::multiface) continue;
+                            if (newval && !Multiface::machineOk()) {
+                                OSD::osdCenteredMsg("Multiface 128: 48K and 128K only", LEVEL_WARN, 2000);
+                                continue;
+                            }
+                            if (newval && Config::esxdos) {
+                                Config::esxdos = 0;
+                                DivMMC::init();
+                                OSD::osdCenteredMsg("esxDOS disabled", LEVEL_WARN, 2000);
+                            }
+                            if (newval && Config::mb02) {
+                                Config::mb02 = 0;
+                                MB02::init();
+                                OSD::osdCenteredMsg("MB-02+ disabled", LEVEL_WARN, 2000);
+                            }
+                            Config::multiface = newval;
+                            if (!Multiface::init()) {
+                                Config::multiface = 0;
+                                OSD::osdCenteredMsg("Multiface 128: not enough memory", LEVEL_ERROR, 2000);
+                                continue;
+                            }
+                            Config::save();
+                            ESPectrum::reset();
+                            return;
+                        }
+                    }
                     else if (FileUtils::fsMount && stor_num == 6) { // IDE/HDD
                         static const char* ide_modes[] = { "OFF", "NEMO", "PROFI" };
                         menu_saverect = true;
@@ -7060,6 +7131,9 @@ void OSD::do_OSD(fabgl::VirtualKey KeytoESP, bool ALT, bool CTRL) {
                         pokeDialog();
                         return;
                     } else if (opt2 == 6) {
+#if !PICO_RP2040
+                        if (Multiface::enabled) { Multiface::request(); return; }
+#endif
                         Z80::triggerNMI();
                         return;
                     } else if (opt2 == 7) {
@@ -13352,6 +13426,8 @@ void OSD::hotkeyDialog() {
 
 void OSD::joyDialog(void) {
 
+    struct PadBackRestore { bool was = padBack; ~PadBackRestore() { padBack = was; } } padBackRestore;
+
     int joyDropdown[16][7]={
         {7, 65,-1, 1, 2, 3, 0},   // 0=Left   (right→Right, up→Up, down→Down)
         {67,65, 0, 9, 2, 3, 0},   // 1=Right  (left→Left, right→X, up→Up, down→Down)
@@ -13684,6 +13760,7 @@ void OSD::joyDialog(void) {
                     if (curDropDown == 15) {
                         // Enable joyTest
                         joyDialogMode = 1;
+                        padBack = false;    // B is under test, not Back
                         for (int n = 0; n < 14; ++n) {
                             Config::joydef[n] = joyDropdown[n][6];
                         }
@@ -13710,6 +13787,7 @@ void OSD::joyDialog(void) {
                     if (Nextkey.vk == fabgl::VK_ESCAPE) {
                         // Disable joyTest
                         joyDialogMode = 0;
+                        padBack = true;
                         VIDEO::vga.setTextColor(zxColor(0, 1), zxColor(5, 1));
                         VIDEO::vga.setCursor(x + joyDropdown[15][0], y + joyDropdown[15][1]);
                         VIDEO::vga.print(" JoyTest ");

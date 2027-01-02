@@ -252,6 +252,8 @@ inline void delayMicroseconds(int64_t us) {
 
 void kbdPushData(fabgl::VirtualKey virtualKey, bool down);
 void joyPushData(fabgl::VirtualKey virtualKey, bool down);
+struct PadMenu { bool b = false, esc = false, f1 = false; };
+void padMenuKeys(PadMenu& m, bool b, bool select, bool start);   // after every report of a pad
 
 // Joystick twins of keyboard keys that an option switches (cursor-as-joystick,
 // WASD, Tab as fire): the keyboard handlers in main.cpp send them through joyTwin,

@@ -245,6 +245,7 @@ public:
     // Unified hd0/hd1 image slots — [0]=hd0, [1]=hd1.
     // DivMMC uses hd0 only; DivIDE uses both.
     static string esxdos_hdf_image[2];
+    static uint8_t multiface; // 0=OFF 1=ON: Multiface 128 (48K/128K; the NMI hotkey is its button)
     static uint8_t mb02;     // 0=OFF 1=ON (MB-02+ disk interface, mutually exclusive with TR-DOS/DivMMC)
     static bool mb02WP[4];   // MB-02+ per-slot write protect
     static string mb02DiskFile[4]; // remembered MB-02+ disk paths; survive the interface being disabled
@@ -350,6 +351,10 @@ public:
     static void savePendingVideoMode();
     static bool loadPendingVideoMode(uint8_t &hdmi_vm, uint8_t &vga_vm);
     static void clearPendingVideoMode();
+    // At boot, after load() and before the video init. The first boot into a pending mode
+    // marks the record; a boot that finds the mark knows that the one before never got to
+    // the confirm dialog and goes back to the old mode. True = went back.
+    static bool armPendingVideoMode();
 
     // Hotkey indices
     enum HotkeyId {
